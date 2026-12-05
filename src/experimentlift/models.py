@@ -140,7 +140,7 @@ class TestResult(FrozenModel):
 
 class AnalysisReport(FrozenModel):
     report_version: str = "0.2"
-    data_source: Literal["SYNTHETIC"] = "SYNTHETIC"
+    data_source: Literal["SYNTHETIC", "OBSERVED"] = "SYNTHETIC"
     experiment_key: str
     experiment_revision: int
     configuration_hash: str

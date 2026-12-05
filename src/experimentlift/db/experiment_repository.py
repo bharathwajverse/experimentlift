@@ -7,18 +7,22 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from experimentlift.analysis import configuration_hash
+from experimentlift.analysis import analyze_experiment, configuration_hash
 from experimentlift.assignment import choose_variant, derive_assignment_key
 from experimentlift.api.service import (
-    AssignmentConflict, AssignmentRecord, DuplicateExperiment, ExperimentRecord,
+    AnalysisConflict, AnalysisRunRecord, AssignmentConflict, AssignmentRecord,
+    DuplicateExperiment, ExperimentRecord,
     EventDraft, EventRecord, ExposureDraft, ExposureRecord, IngestionConflict,
     RevisionConflict, RevisionDraft, RevisionRecord,
 )
 from experimentlift.db.models import (
-    Assignment as DbAssignment, AuditEvent, Event, Experiment, ExperimentRevision,
-    Exposure, User, Variant, WorkspaceMembership,
+    AnalysisRun, Assignment as DbAssignment, AuditEvent, Event, Experiment,
+    ExperimentRevision, Exposure, User, Variant, WorkspaceMembership,
 )
-from experimentlift.models import ExperimentConfig
+from experimentlift.models import (
+    Assignment as DomainAssignment, Exposure as DomainExposure,
+    ExperimentConfig, OutcomeEvent,
+)
 from experimentlift.db.store import AssignmentConflict as StoreAssignmentConflict, assign
 from experimentlift.db.store import (
     EventConflict as StoreEventConflict, ExposureConflict as StoreExposureConflict,
@@ -56,6 +60,13 @@ def _exposure_record(row: Exposure) -> ExposureRecord:
     return ExposureRecord(
         row.id, row.workspace_id, row.experiment_id, row.revision_id,
         row.assignment_id, row.exposure_id, row.occurred_at,
+    )
+
+
+def _analysis_record(row: AnalysisRun, experiment_id: UUID) -> AnalysisRunRecord:
+    return AnalysisRunRecord(
+        row.id, row.workspace_id, experiment_id, row.revision_id, row.run_number,
+        row.report_version, row.data_source, row.result, row.created_at,
     )
 
 
@@ -336,3 +347,102 @@ class SqlExperimentRepository:
         self.session.commit()
         self.session.refresh(row)
         return _exposure_record(row)
+
+    def _analysis_revision(self, workspace_id: UUID, experiment_id: UUID,
+                           revision_id: UUID, *, lock: bool = False) -> ExperimentRevision | None:
+        statement = select(ExperimentRevision).where(
+            ExperimentRevision.workspace_id == workspace_id,
+            ExperimentRevision.experiment_id == experiment_id,
+            ExperimentRevision.id == revision_id,
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return self.session.scalar(statement)
+
+    def create_analysis(self, workspace_id: UUID, experiment_id: UUID,
+                        revision_id: UUID, data_source: str) -> AnalysisRunRecord | None:
+        revision = self._analysis_revision(workspace_id, experiment_id, revision_id, lock=True)
+        if revision is None:
+            return None
+        if revision.state == "draft":
+            raise AnalysisConflict
+        config = ExperimentConfig.model_validate(revision.configuration)
+        if configuration_hash(config) != revision.configuration_hash:
+            raise RuntimeError("persisted revision configuration hash mismatch")
+
+        assignment_rows = self.session.execute(
+            select(DbAssignment, Variant.arm)
+            .join(Variant, DbAssignment.variant_id == Variant.id)
+            .where(DbAssignment.workspace_id == workspace_id,
+                   DbAssignment.experiment_id == experiment_id,
+                   DbAssignment.revision_id == revision_id)
+        ).all()
+        participants = {row.id: row.participant_id for row, _arm in assignment_rows}
+        assignments = [DomainAssignment(
+            experiment_key=config.experiment_key, experiment_revision=config.revision,
+            participant_id=row.participant_id, variant=arm,
+            assignment_id=row.assignment_id, assigned_at=row.assigned_at,
+        ) for row, arm in assignment_rows]
+        event_rows = self.session.scalars(select(Event).where(
+            Event.workspace_id == workspace_id, Event.experiment_id == experiment_id,
+            Event.revision_id == revision_id,
+        )).all()
+        events = [OutcomeEvent(
+            experiment_key=config.experiment_key, experiment_revision=config.revision,
+            idempotency_key=row.idempotency_key, participant_id=participants[row.assignment_id],
+            status=row.status, occurred_at=row.occurred_at,
+        ) for row in event_rows]
+        exposure_rows = self.session.scalars(select(Exposure).where(
+            Exposure.workspace_id == workspace_id, Exposure.experiment_id == experiment_id,
+            Exposure.revision_id == revision_id,
+        )).all()
+        exposures = [DomainExposure(
+            experiment_key=config.experiment_key, experiment_revision=config.revision,
+            participant_id=participants[row.assignment_id], exposure_id=row.exposure_id,
+            occurred_at=row.occurred_at,
+        ) for row in exposure_rows]
+        now = self.session.scalar(select(func.clock_timestamp()))
+        report = analyze_experiment(
+            config, assignments, events, exposures=exposures, now=now,
+            data_source=data_source,
+        )
+        latest = self.session.scalar(select(func.max(AnalysisRun.run_number)).where(
+            AnalysisRun.workspace_id == workspace_id, AnalysisRun.revision_id == revision_id,
+        ))
+        number = (latest or 0) + 1
+        row = AnalysisRun(
+            id=uuid4(), workspace_id=workspace_id, revision_id=revision_id,
+            run_number=number, report_version=report.report_version,
+            data_source=report.data_source, result=report.model_dump(mode="json"),
+        )
+        self.session.add(row)
+        self.session.add(AuditEvent(
+            id=uuid4(), workspace_id=workspace_id, experiment_id=experiment_id,
+            action="analysis.created",
+            detail={"revision_id": str(revision_id), "analysis_id": str(row.id),
+                    "run_number": number, "data_source": data_source},
+        ))
+        self.session.commit()
+        self.session.refresh(row)
+        return _analysis_record(row, experiment_id)
+
+    def get_analysis(self, workspace_id: UUID, experiment_id: UUID,
+                     revision_id: UUID, run_id: UUID) -> AnalysisRunRecord | None:
+        if self._analysis_revision(workspace_id, experiment_id, revision_id) is None:
+            return None
+        row = self.session.scalar(select(AnalysisRun).where(
+            AnalysisRun.workspace_id == workspace_id,
+            AnalysisRun.revision_id == revision_id,
+            AnalysisRun.id == run_id,
+        ))
+        return _analysis_record(row, experiment_id) if row else None
+
+    def list_analyses(self, workspace_id: UUID, experiment_id: UUID,
+                      revision_id: UUID) -> list[AnalysisRunRecord] | None:
+        if self._analysis_revision(workspace_id, experiment_id, revision_id) is None:
+            return None
+        rows = self.session.scalars(select(AnalysisRun).where(
+            AnalysisRun.workspace_id == workspace_id,
+            AnalysisRun.revision_id == revision_id,
+        ).order_by(AnalysisRun.run_number)).all()
+        return [_analysis_record(row, experiment_id) for row in rows]

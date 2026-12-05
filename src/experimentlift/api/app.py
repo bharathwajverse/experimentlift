@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
 from experimentlift.api.service import (
-    AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
+    AnalysisConflict, AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
     ExperimentService, ExposureDraft, IngestionConflict, PermissionDenied,
     ResourceNotFound, RevisionConflict, RevisionDraft,
 )
@@ -125,6 +125,11 @@ class CreateExposure(BaseModel):
         return _aware(value)
 
 
+class CreateAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    data_source: Literal["SYNTHETIC", "OBSERVED"]
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={
         "success": False, "data": None, "error": {"code": code, "message": message},
@@ -181,6 +186,10 @@ def create_app(
     @app.exception_handler(IngestionConflict)
     async def ingestion_conflict(_request: Request, _exc: IngestionConflict):
         return _error(409, "conflict", "Evidence conflicts with assignment or revision")
+
+    @app.exception_handler(AnalysisConflict)
+    async def analysis_conflict(_request: Request, _exc: AnalysisConflict):
+        return _error(409, "conflict", "Revision cannot be analyzed")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, _exc: RequestValidationError):
@@ -270,6 +279,36 @@ def create_app(
             record = ExperimentService(repository).record_exposure(
                 request.state.subject, workspace_id, experiment_id, revision_id,
                 ExposureDraft(**body.model_dump()),
+            )
+        return {"success": True, "data": record, "error": None}
+
+    analyses_path = revision_path + "/{revision_id}/analyses"
+
+    @app.post(analyses_path, status_code=201)
+    def create_analysis(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                        body: CreateAnalysis, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).create_analysis(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+                body.data_source,
+            )
+        return {"success": True, "data": record, "error": None}
+
+    @app.get(analyses_path)
+    def list_analyses(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                      request: Request):
+        with repository_factory() as repository:
+            records = ExperimentService(repository).list_analyses(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+            )
+        return {"success": True, "data": records, "error": None}
+
+    @app.get(analyses_path + "/{run_id}")
+    def get_analysis(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                     run_id: UUID, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).get_analysis(
+                request.state.subject, workspace_id, experiment_id, revision_id, run_id,
             )
         return {"success": True, "data": record, "error": None}
 

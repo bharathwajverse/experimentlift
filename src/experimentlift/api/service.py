@@ -32,6 +32,10 @@ class IngestionConflict(Exception):
     """An event or exposure conflicts with persisted evidence or lifecycle."""
 
 
+class AnalysisConflict(Exception):
+    """The revision cannot be analyzed in its current state."""
+
+
 @dataclass(frozen=True)
 class ExperimentRecord:
     id: UUID
@@ -113,6 +117,19 @@ class ExposureRecord:
     occurred_at: datetime
 
 
+@dataclass(frozen=True)
+class AnalysisRunRecord:
+    id: UUID
+    workspace_id: UUID
+    experiment_id: UUID
+    revision_id: UUID
+    run_number: int
+    report_version: str
+    data_source: str
+    result: dict
+    created_at: datetime
+
+
 class ExperimentRepository(Protocol):
     def membership_role(self, subject: str, workspace_id: UUID) -> str | None: ...
     def create_experiment(self, workspace_id: UUID, experiment_key: str) -> ExperimentRecord: ...
@@ -126,6 +143,12 @@ class ExperimentRepository(Protocol):
                      draft: EventDraft) -> EventRecord | None: ...
     def record_exposure(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
                         draft: ExposureDraft) -> ExposureRecord | None: ...
+    def create_analysis(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                        data_source: str) -> AnalysisRunRecord | None: ...
+    def get_analysis(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                     run_id: UUID) -> AnalysisRunRecord | None: ...
+    def list_analyses(self, workspace_id: UUID, experiment_id: UUID,
+                      revision_id: UUID) -> list[AnalysisRunRecord] | None: ...
 
 
 class ExperimentService:
@@ -203,3 +226,28 @@ class ExperimentService:
         if record is None:
             raise ResourceNotFound
         return record
+
+    def create_analysis(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                        revision_id: UUID, data_source: str) -> AnalysisRunRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.create_analysis(workspace_id, experiment_id, revision_id, data_source)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def get_analysis(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                     revision_id: UUID, run_id: UUID) -> AnalysisRunRecord:
+        self._role(subject, workspace_id)
+        record = self.repository.get_analysis(workspace_id, experiment_id, revision_id, run_id)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def list_analyses(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                      revision_id: UUID) -> list[AnalysisRunRecord]:
+        self._role(subject, workspace_id)
+        records = self.repository.list_analyses(workspace_id, experiment_id, revision_id)
+        if records is None:
+            raise ResourceNotFound
+        return records
