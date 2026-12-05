@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from math import isfinite
-from typing import Callable, ContextManager
+from typing import Callable, ContextManager, Literal
 from uuid import UUID
 
 from fastapi import FastAPI, Request
@@ -15,8 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
 from experimentlift.api.service import (
-    AssignmentConflict, DuplicateExperiment, ExperimentRepository, ExperimentService,
-    PermissionDenied, ResourceNotFound, RevisionConflict, RevisionDraft,
+    AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
+    ExperimentService, ExposureDraft, IngestionConflict, PermissionDenied,
+    ResourceNotFound, RevisionConflict, RevisionDraft,
 )
 from experimentlift.models import AnalysisConfig, ExperimentConfig
 
@@ -76,6 +77,54 @@ class CreateAssignment(BaseModel):
         return value
 
 
+def _opaque(value: str) -> str:
+    if not value.strip() or "\x00" in value:
+        raise ValueError("Value must be nonblank and contain no NUL")
+    return value
+
+
+def _aware(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("occurred_at must be timezone-aware")
+    return value
+
+
+class CreateEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assignment_id: UUID
+    idempotency_key: str = Field(min_length=1, max_length=256)
+    status: Literal["converted", "not_converted"]
+    source: str = Field(min_length=1, max_length=128)
+    occurred_at: datetime
+
+    @field_validator("idempotency_key", "source")
+    @classmethod
+    def valid_text(cls, value: str) -> str:
+        return _opaque(value)
+
+    @field_validator("occurred_at")
+    @classmethod
+    def aware_time(cls, value: datetime) -> datetime:
+        return _aware(value)
+
+
+class CreateExposure(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assignment_id: UUID
+    exposure_id: str = Field(min_length=1, max_length=256)
+    occurred_at: datetime
+
+    @field_validator("exposure_id")
+    @classmethod
+    def valid_text(cls, value: str) -> str:
+        return _opaque(value)
+
+    @field_validator("occurred_at")
+    @classmethod
+    def aware_time(cls, value: datetime) -> datetime:
+        return _aware(value)
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={
         "success": False, "data": None, "error": {"code": code, "message": message},
@@ -128,6 +177,10 @@ def create_app(
     @app.exception_handler(AssignmentConflict)
     async def assignment_conflict(_request: Request, _exc: AssignmentConflict):
         return _error(409, "conflict", "Participant cannot be assigned on this revision")
+
+    @app.exception_handler(IngestionConflict)
+    async def ingestion_conflict(_request: Request, _exc: IngestionConflict):
+        return _error(409, "conflict", "Evidence conflicts with assignment or revision")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, _exc: RequestValidationError):
@@ -197,6 +250,26 @@ def create_app(
             record = ExperimentService(repository).assign_participant(
                 request.state.subject, workspace_id, experiment_id, revision_id,
                 body.participant_id, assignment_salt,
+            )
+        return {"success": True, "data": record, "error": None}
+
+    @app.post(revision_path + "/{revision_id}/events")
+    def ingest_event(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                     body: CreateEvent, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).record_event(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+                EventDraft(**body.model_dump()),
+            )
+        return {"success": True, "data": record, "error": None}
+
+    @app.post(revision_path + "/{revision_id}/exposures")
+    def ingest_exposure(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                        body: CreateExposure, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).record_exposure(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+                ExposureDraft(**body.model_dump()),
             )
         return {"success": True, "data": record, "error": None}
 

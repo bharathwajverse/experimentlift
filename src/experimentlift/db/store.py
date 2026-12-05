@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .models import Assignment, Event
+from .models import Assignment, Event, Exposure
 
 
 class AssignmentConflict(ValueError):
@@ -16,6 +16,10 @@ class AssignmentConflict(ValueError):
 
 class EventConflict(ValueError):
     """Idempotency key is bound to a different event payload."""
+
+
+class ExposureConflict(ValueError):
+    """Exposure ID is bound to a different payload."""
 
 
 def _utc(value: datetime) -> datetime:
@@ -89,4 +93,35 @@ def record_event(
         or record.occurred_at != occurred_at
     ):
         raise EventConflict("idempotency key is already bound to a different event")
+    return record
+
+
+def record_exposure(
+    session: Session, workspace_id: UUID, experiment_id: UUID,
+    revision_id: UUID, assignment_id: UUID, exposure_id: str,
+    occurred_at: datetime,
+) -> Exposure:
+    if not exposure_id or not exposure_id.strip():
+        raise ValueError("exposure_id must not be empty")
+    occurred_at = _utc(occurred_at)
+    session.execute(
+        insert(Exposure).values(
+            id=uuid4(), workspace_id=workspace_id, experiment_id=experiment_id,
+            revision_id=revision_id, assignment_id=assignment_id,
+            exposure_id=exposure_id, occurred_at=occurred_at,
+        ).on_conflict_do_nothing(constraint="uq_exposure_external_id")
+    )
+    record = session.scalar(select(Exposure).where(
+        Exposure.workspace_id == workspace_id,
+        Exposure.exposure_id == exposure_id,
+    ))
+    if record is None:
+        raise RuntimeError("exposure insert did not produce a row")
+    if (
+        record.experiment_id != experiment_id
+        or record.revision_id != revision_id
+        or record.assignment_id != assignment_id
+        or record.occurred_at != occurred_at
+    ):
+        raise ExposureConflict("exposure ID is bound to another payload")
     return record

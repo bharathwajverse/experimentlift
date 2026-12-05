@@ -255,3 +255,125 @@ def test_concurrent_assignment_replay_has_one_persisted_row(seeded_database):
     assert first == second
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Assignment)) == 1
+
+
+def test_event_and_exposure_ingestion_replay_provenance_and_restart(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Event, Exposure
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+        assignment = client.post(f"{revisions}/{revision_id}/assignments", headers=_auth("owner"),
+                                 json={"participant_id": "synthetic-ingest"}).json()["data"]
+        base = f"{revisions}/{revision_id}"
+        event = {"assignment_id": assignment["id"], "idempotency_key": "synthetic-key",
+                 "status": "converted", "source": "synthetic",
+                 "occurred_at": assignment["assigned_at"]}
+        exposure = {"assignment_id": assignment["id"], "exposure_id": "synthetic-view",
+                    "occurred_at": assignment["assigned_at"]}
+        for path, body in ((f"{base}/events", event), (f"{base}/exposures", exposure)):
+            first = client.post(path, headers=_auth("owner"), json=body)
+            assert first.status_code == 200, first.text
+            assert client.post(path, headers=_auth("owner"), json=body).json()["data"] == first.json()["data"]
+            assert client.post(path, headers=_auth("member"), json=body).status_code == 403
+            foreign = path.replace(str(workspace_id), str(other_workspace))
+            assert client.post(foreign, headers=_auth("other"), json=body).status_code == 404
+        assert client.post(f"{base}/events", headers=_auth("owner"),
+                           json={**event, "status": "not_converted"}).status_code == 409
+        assert client.post(f"{base}/events", headers=_auth("owner"),
+                           json={**event, "idempotency_key": "different", "status": "not_converted"}).status_code == 409
+        second = client.post(f"{base}/assignments", headers=_auth("owner"),
+                             json={"participant_id": "synthetic-other"}).json()["data"]
+        assert client.post(f"{base}/exposures", headers=_auth("owner"),
+                           json={**exposure, "assignment_id": second["id"]}).status_code == 409
+        assert client.post(f"{base}/events", headers=_auth("owner"),
+                           json={**event, "assignment_id": str(uuid4())}).status_code == 404
+        assert client.post(f"{base}/exposures", headers=_auth("owner"),
+                           json={**exposure, "assignment_id": str(uuid4())}).status_code == 404
+        assert client.post(f"{base}/close", headers=_auth("owner")).status_code == 200
+        assert client.post(f"{base}/events", headers=_auth("owner"), json=event).status_code == 200
+        assert client.post(f"{base}/exposures", headers=_auth("owner"), json=exposure).status_code == 200
+        assert client.post(f"{base}/events", headers=_auth("owner"),
+                           json={**event, "idempotency_key": "new"}).status_code == 409
+        assert client.post(f"{base}/exposures", headers=_auth("owner"),
+                           json={**exposure, "exposure_id": "new"}).status_code == 409
+    restarted = create_engine(url)
+    try:
+        with Session(restarted) as session:
+            assert session.scalar(select(func.count()).select_from(Event)) == 1
+            assert session.scalar(select(func.count()).select_from(Exposure)) == 1
+    finally:
+        restarted.dispose()
+
+
+@pytest.mark.parametrize("kind", ["events", "exposures"])
+def test_concurrent_ingestion_replay_is_single_row(seeded_database, kind):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Event, Exposure
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+        assignment = client.post(f"{revisions}/{revision_id}/assignments", headers=_auth("owner"),
+                                 json={"participant_id": "synthetic-race-event"}).json()["data"]
+    path = f"{revisions}/{revision_id}/{kind}"
+    body = {"assignment_id": assignment["id"], "occurred_at": assignment["assigned_at"]}
+    if kind == "events":
+        body.update(idempotency_key="synthetic-race-key", status="converted", source="synthetic")
+    else:
+        body.update(exposure_id="synthetic-race-exposure")
+
+    def once():
+        with TestClient(_app(engine)) as client:
+            response = client.post(path, headers=_auth("owner"), json=body)
+            assert response.status_code == 200, response.text
+            return response.json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = list(pool.map(lambda _index: once(), range(2)))
+    assert first == second
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Event if kind == "events" else Exposure)) == 1
+
+
+def test_concurrent_conflicting_outcomes_have_one_winner(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Event
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+        assignment = client.post(f"{revisions}/{revision_id}/assignments", headers=_auth("owner"),
+                                 json={"participant_id": "synthetic-conflict-race"}).json()["data"]
+    path = f"{revisions}/{revision_id}/events"
+
+    def write(status):
+        body = {"assignment_id": assignment["id"], "idempotency_key": f"race-{status}",
+                "status": status, "source": "synthetic", "occurred_at": assignment["assigned_at"]}
+        with TestClient(_app(engine)) as client:
+            return client.post(path, headers=_auth("owner"), json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(write, ("converted", "not_converted")))
+    assert sorted(codes) == [200, 409]
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == 1

@@ -11,14 +11,19 @@ from experimentlift.analysis import configuration_hash
 from experimentlift.assignment import choose_variant, derive_assignment_key
 from experimentlift.api.service import (
     AssignmentConflict, AssignmentRecord, DuplicateExperiment, ExperimentRecord,
+    EventDraft, EventRecord, ExposureDraft, ExposureRecord, IngestionConflict,
     RevisionConflict, RevisionDraft, RevisionRecord,
 )
 from experimentlift.db.models import (
-    Assignment as DbAssignment, AuditEvent, Experiment, ExperimentRevision,
-    User, Variant, WorkspaceMembership,
+    Assignment as DbAssignment, AuditEvent, Event, Experiment, ExperimentRevision,
+    Exposure, User, Variant, WorkspaceMembership,
 )
 from experimentlift.models import ExperimentConfig
 from experimentlift.db.store import AssignmentConflict as StoreAssignmentConflict, assign
+from experimentlift.db.store import (
+    EventConflict as StoreEventConflict, ExposureConflict as StoreExposureConflict,
+    record_event as store_event, record_exposure as store_exposure,
+)
 
 
 def _record(row: Experiment) -> ExperimentRecord:
@@ -36,6 +41,21 @@ def _assignment_record(row, variant: str) -> AssignmentRecord:
     return AssignmentRecord(
         row.id, row.workspace_id, row.experiment_id, row.revision_id,
         variant, row.participant_id, row.assignment_id, row.assigned_at,
+    )
+
+
+def _event_record(row: Event) -> EventRecord:
+    return EventRecord(
+        row.id, row.workspace_id, row.experiment_id, row.revision_id,
+        row.assignment_id, row.idempotency_key, row.status, row.source,
+        row.occurred_at,
+    )
+
+
+def _exposure_record(row: Exposure) -> ExposureRecord:
+    return ExposureRecord(
+        row.id, row.workspace_id, row.experiment_id, row.revision_id,
+        row.assignment_id, row.exposure_id, row.occurred_at,
     )
 
 
@@ -218,3 +238,101 @@ class SqlExperimentRepository:
         self.session.commit()
         self.session.refresh(row)
         return _assignment_record(row, arm)
+
+    def _ingestion_scope(self, workspace_id: UUID, experiment_id: UUID,
+                         revision_id: UUID, assignment_id: UUID):
+        revision = self.session.scalar(select(ExperimentRevision).where(
+            ExperimentRevision.workspace_id == workspace_id,
+            ExperimentRevision.experiment_id == experiment_id,
+            ExperimentRevision.id == revision_id,
+        ).with_for_update(read=True))
+        if revision is None:
+            return None
+        assignment = self.session.scalar(select(DbAssignment).where(
+            DbAssignment.workspace_id == workspace_id,
+            DbAssignment.experiment_id == experiment_id,
+            DbAssignment.revision_id == revision_id,
+            DbAssignment.id == assignment_id,
+        ).with_for_update())
+        return (revision, assignment) if assignment is not None else None
+
+    def _ingestion_is_open(self, revision: ExperimentRevision,
+                           assignment: DbAssignment, occurred_at) -> None:
+        now = self.session.scalar(select(func.clock_timestamp()))
+        if (
+            revision.state != "active"
+            or not assignment.assigned_at <= occurred_at <= revision.ends_at
+            or occurred_at > now
+        ):
+            raise IngestionConflict
+
+    def record_event(self, workspace_id: UUID, experiment_id: UUID,
+                     revision_id: UUID, draft: EventDraft) -> EventRecord | None:
+        scope = self._ingestion_scope(workspace_id, experiment_id, revision_id, draft.assignment_id)
+        if scope is None:
+            return None
+        revision, assignment = scope
+        existing = self.session.scalar(select(Event).where(
+            Event.workspace_id == workspace_id,
+            Event.idempotency_key == draft.idempotency_key,
+        ))
+        if existing is not None:
+            if (
+                existing.experiment_id != experiment_id
+                or existing.revision_id != revision_id
+                or existing.assignment_id != draft.assignment_id
+                or existing.status != draft.status
+                or existing.source != draft.source
+                or existing.occurred_at != draft.occurred_at
+            ):
+                raise IngestionConflict
+            return _event_record(existing)
+        self._ingestion_is_open(revision, assignment, draft.occurred_at)
+        prior_status = self.session.scalar(select(Event.status).where(
+            Event.workspace_id == workspace_id,
+            Event.assignment_id == draft.assignment_id,
+        ).limit(1))
+        if prior_status is not None and prior_status != draft.status:
+            raise IngestionConflict
+        try:
+            row = store_event(
+                self.session, workspace_id, experiment_id, revision_id,
+                draft.assignment_id, draft.idempotency_key, draft.status,
+                draft.source, draft.occurred_at,
+            )
+        except StoreEventConflict as exc:
+            raise IngestionConflict from exc
+        self.session.commit()
+        self.session.refresh(row)
+        return _event_record(row)
+
+    def record_exposure(self, workspace_id: UUID, experiment_id: UUID,
+                        revision_id: UUID, draft: ExposureDraft) -> ExposureRecord | None:
+        scope = self._ingestion_scope(workspace_id, experiment_id, revision_id, draft.assignment_id)
+        if scope is None:
+            return None
+        revision, assignment = scope
+        existing = self.session.scalar(select(Exposure).where(
+            Exposure.workspace_id == workspace_id,
+            Exposure.exposure_id == draft.exposure_id,
+        ))
+        if existing is not None:
+            if (
+                existing.experiment_id != experiment_id
+                or existing.revision_id != revision_id
+                or existing.assignment_id != draft.assignment_id
+                or existing.occurred_at != draft.occurred_at
+            ):
+                raise IngestionConflict
+            return _exposure_record(existing)
+        self._ingestion_is_open(revision, assignment, draft.occurred_at)
+        try:
+            row = store_exposure(
+                self.session, workspace_id, experiment_id, revision_id,
+                draft.assignment_id, draft.exposure_id, draft.occurred_at,
+            )
+        except StoreExposureConflict as exc:
+            raise IngestionConflict from exc
+        self.session.commit()
+        self.session.refresh(row)
+        return _exposure_record(row)
