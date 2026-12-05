@@ -93,7 +93,11 @@ class SqlExperimentRepository:
         # Numeric(12, 10) must retain an exact unit sum after storage.
         control = Decimal(str(config.allocation["control"])).quantize(Decimal("0.0000000001"))
         treatment = Decimal("1") - control
-        if not (Decimal("0") < treatment < Decimal("1")):
+        if (
+            not (Decimal("0") < treatment < Decimal("1"))
+            or Decimal(str(config.allocation["control"])) != control
+            or Decimal(str(config.allocation["treatment"])) != treatment
+        ):
             raise RevisionConflict
         row = ExperimentRevision(
             id=uuid4(), workspace_id=workspace_id, experiment_id=experiment_id,

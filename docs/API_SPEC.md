@@ -24,7 +24,8 @@ and experiment IDs return the same 404 response. A workspace member may read
 but cannot create experiments.
 
 Revision creation accepts `allocation` with exactly `control` and `treatment`
-positive fractions summing to one, nonnegative `practical_threshold`, timezone
+positive fractions summing to one with at most ten decimal places, finite
+nonnegative `practical_threshold`, timezone
 aware `started_at` and `ends_at` with the end later than the start, and optional
 `analysis` settings. Unknown fields and invalid configurations return 422.
 Revision numbers increase within each experiment. Only a draft can activate,

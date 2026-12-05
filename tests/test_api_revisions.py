@@ -130,6 +130,8 @@ def test_revision_auth_scope_and_input_fail_closed():
         {**_body(), "allocation": {"control": 0.6, "treatment": 0.6}},
         {**_body(), "started_at": "2026-01-01T00:00:00"},
         {**_body(), "practical_threshold": -0.01},
+        {**_body(), "practical_threshold": "Infinity"},
+        {**_body(), "allocation": {"control": 0.33333333333, "treatment": 0.66666666667}},
         {**_body(), "unexpected": True},
     ):
         response = client.post(path, headers=_auth("owner"), json=invalid)

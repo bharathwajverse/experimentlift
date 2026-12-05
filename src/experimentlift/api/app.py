@@ -3,6 +3,8 @@
 import os
 from contextlib import contextmanager
 from datetime import datetime
+from decimal import Decimal
+from math import isfinite
 from typing import Callable, ContextManager
 from uuid import UUID
 
@@ -34,10 +36,21 @@ class CreateExperiment(BaseModel):
 class CreateRevision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allocation: dict[str, float]
-    practical_threshold: float
+    practical_threshold: float = Field(ge=0, allow_inf_nan=False)
     started_at: datetime
     ends_at: datetime
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+
+    @field_validator("allocation")
+    @classmethod
+    def allocation_fits_storage(cls, allocation: dict[str, float]) -> dict[str, float]:
+        unit = Decimal("0.0000000001")
+        if any(not isfinite(value) or not 0 < value < 1 for value in allocation.values()):
+            raise ValueError("Allocation values must be finite fractions")
+        if any(Decimal(str(value)) != Decimal(str(value)).quantize(unit)
+               for value in allocation.values()):
+            raise ValueError("Allocation supports at most ten decimal places")
+        return allocation
 
     @model_validator(mode="after")
     def valid_configuration(self) -> "CreateRevision":
