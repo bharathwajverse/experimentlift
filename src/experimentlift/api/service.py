@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from experimentlift.models import AnalysisConfig
+
 
 class DuplicateExperiment(Exception):
     """A key already belongs to this workspace."""
@@ -18,6 +20,10 @@ class PermissionDenied(Exception):
     """The member lacks write permission."""
 
 
+class RevisionConflict(Exception):
+    """The requested lifecycle transition is not allowed."""
+
+
 @dataclass(frozen=True)
 class ExperimentRecord:
     id: UUID
@@ -26,10 +32,34 @@ class ExperimentRecord:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class RevisionDraft:
+    allocation: dict[str, float]
+    practical_threshold: float
+    started_at: datetime
+    ends_at: datetime
+    analysis: AnalysisConfig
+
+
+@dataclass(frozen=True)
+class RevisionRecord:
+    id: UUID
+    workspace_id: UUID
+    experiment_id: UUID
+    number: int
+    state: str
+    configuration: dict
+    configuration_hash: str
+    created_at: datetime
+
+
 class ExperimentRepository(Protocol):
     def membership_role(self, subject: str, workspace_id: UUID) -> str | None: ...
     def create_experiment(self, workspace_id: UUID, experiment_key: str) -> ExperimentRecord: ...
     def get_experiment(self, workspace_id: UUID, experiment_id: UUID) -> ExperimentRecord | None: ...
+    def create_revision(self, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord | None: ...
+    def get_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID) -> RevisionRecord | None: ...
+    def transition_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID, target_state: str) -> RevisionRecord | None: ...
 
 
 class ExperimentService:
@@ -50,6 +80,30 @@ class ExperimentService:
     def get(self, subject: str, workspace_id: UUID, experiment_id: UUID) -> ExperimentRecord:
         self._role(subject, workspace_id)
         record = self.repository.get_experiment(workspace_id, experiment_id)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def create_revision(self, subject: str, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.create_revision(workspace_id, experiment_id, draft)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def get_revision(self, subject: str, workspace_id: UUID, experiment_id: UUID, revision_id: UUID) -> RevisionRecord:
+        self._role(subject, workspace_id)
+        record = self.repository.get_revision(workspace_id, experiment_id, revision_id)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def transition_revision(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                            revision_id: UUID, target_state: str) -> RevisionRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.transition_revision(workspace_id, experiment_id, revision_id, target_state)
         if record is None:
             raise ResourceNotFound
         return record
