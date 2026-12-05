@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
 from experimentlift.api.service import (
-    DuplicateExperiment, ExperimentRepository, ExperimentService,
+    AssignmentConflict, DuplicateExperiment, ExperimentRepository, ExperimentService,
     PermissionDenied, ResourceNotFound, RevisionConflict, RevisionDraft,
 )
 from experimentlift.models import AnalysisConfig, ExperimentConfig
@@ -64,6 +64,18 @@ class CreateRevision(BaseModel):
         return self
 
 
+class CreateAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    participant_id: str = Field(min_length=1, max_length=256)
+
+    @field_validator("participant_id")
+    @classmethod
+    def nonblank_participant(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("participant_id must not be blank")
+        return value
+
+
 def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={
         "success": False, "data": None, "error": {"code": code, "message": message},
@@ -80,6 +92,7 @@ def _subject(request: Request, verifier: TokenVerifier) -> str:
 def create_app(
     repository_factory: Callable[[], ContextManager[ExperimentRepository]],
     verifier: TokenVerifier,
+    assignment_salt: bytes | None = None,
 ) -> FastAPI:
     app = FastAPI(title="ExperimentLift API", version="0.1.0")
 
@@ -111,6 +124,10 @@ def create_app(
     @app.exception_handler(RevisionConflict)
     async def revision_conflict(_request: Request, _exc: RevisionConflict):
         return _error(409, "conflict", "Revision transition is not allowed")
+
+    @app.exception_handler(AssignmentConflict)
+    async def assignment_conflict(_request: Request, _exc: AssignmentConflict):
+        return _error(409, "conflict", "Participant cannot be assigned on this revision")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, _exc: RequestValidationError):
@@ -171,15 +188,30 @@ def create_app(
     def close_revision(workspace_id: UUID, experiment_id: UUID, revision_id: UUID, request: Request):
         return transition(workspace_id, experiment_id, revision_id, request, "closed")
 
+    @app.post(revision_path + "/{revision_id}/assignments")
+    def assign_participant(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                           body: CreateAssignment, request: Request):
+        if assignment_salt is None:
+            return _error(503, "unavailable", "Assignment is not configured")
+        with repository_factory() as repository:
+            record = ExperimentService(repository).assign_participant(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+                body.participant_id, assignment_salt,
+            )
+        return {"success": True, "data": record, "error": None}
+
     return app
 
 
 def create_app_from_env() -> FastAPI:
     """Construct the deployed API; never fall back to unauthenticated mode."""
-    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL")
+    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL", "EXPERIMENTLIFT_ASSIGNMENT_SALT")
     missing = [key for key in required if not os.environ.get(key)]
     if missing:
         raise ValueError(f"Missing API configuration: {', '.join(missing)}")
+    assignment_salt = os.environ["EXPERIMENTLIFT_ASSIGNMENT_SALT"].encode("utf-8")
+    if len(assignment_salt) < 32:
+        raise ValueError("EXPERIMENTLIFT_ASSIGNMENT_SALT must be at least 32 bytes")
 
     from sqlalchemy.orm import Session
 
@@ -198,4 +230,4 @@ def create_app_from_env() -> FastAPI:
         with Session(engine) as session:
             yield SqlExperimentRepository(session)
 
-    return create_app(repository, verifier)
+    return create_app(repository, verifier, assignment_salt=assignment_salt)

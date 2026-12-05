@@ -1,6 +1,7 @@
 """PostgreSQL adapter for the first experiment API slice."""
 
 from decimal import Decimal
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -8,13 +9,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from experimentlift.analysis import configuration_hash
+from experimentlift.assignment import choose_variant
 from experimentlift.api.service import (
-    DuplicateExperiment, ExperimentRecord, RevisionConflict, RevisionDraft, RevisionRecord,
+    AssignmentConflict, AssignmentRecord, DuplicateExperiment, ExperimentRecord,
+    RevisionConflict, RevisionDraft, RevisionRecord,
 )
 from experimentlift.db.models import (
     AuditEvent, Experiment, ExperimentRevision, User, Variant, WorkspaceMembership,
 )
 from experimentlift.models import ExperimentConfig
+from experimentlift.db.store import AssignmentConflict as StoreAssignmentConflict, assign
 
 
 def _record(row: Experiment) -> ExperimentRecord:
@@ -25,6 +29,13 @@ def _revision_record(row: ExperimentRevision) -> RevisionRecord:
     return RevisionRecord(
         row.id, row.workspace_id, row.experiment_id, row.number, row.state,
         row.configuration, row.configuration_hash, row.created_at,
+    )
+
+
+def _assignment_record(row, variant: str) -> AssignmentRecord:
+    return AssignmentRecord(
+        row.id, row.workspace_id, row.experiment_id, row.revision_id,
+        variant, row.participant_id, row.assignment_id, row.assigned_at,
     )
 
 
@@ -154,3 +165,39 @@ class SqlExperimentRepository:
         self.session.commit()
         self.session.refresh(row)
         return _revision_record(row)
+
+    def assign_participant(self, workspace_id: UUID, experiment_id: UUID,
+                           revision_id: UUID, participant_id: str,
+                           salt: bytes) -> AssignmentRecord | None:
+        revision = self.session.scalar(select(ExperimentRevision).where(
+            ExperimentRevision.workspace_id == workspace_id,
+            ExperimentRevision.experiment_id == experiment_id,
+            ExperimentRevision.id == revision_id,
+        ).with_for_update(read=True))
+        if revision is None:
+            return None
+        now = datetime.now(UTC)
+        if revision.state != "active" or not revision.starts_at <= now <= revision.ends_at:
+            raise AssignmentConflict
+        allocation = revision.configuration["allocation"]
+        arm = choose_variant(
+            salt, revision.configuration["experiment_key"], revision.number,
+            participant_id, allocation,
+        )
+        variant = self.session.scalar(select(Variant).where(
+            Variant.workspace_id == workspace_id,
+            Variant.revision_id == revision_id,
+            Variant.arm == arm,
+        ))
+        if variant is None:
+            raise RuntimeError("active revision has no matching variant")
+        try:
+            row = assign(
+                self.session, workspace_id, experiment_id, revision_id,
+                participant_id, variant.id,
+            )
+        except StoreAssignmentConflict as exc:
+            raise AssignmentConflict from exc
+        self.session.commit()
+        self.session.refresh(row)
+        return _assignment_record(row, arm)

@@ -1,6 +1,7 @@
 """Revision lifecycle and concurrency evidence against disposable PostgreSQL 16."""
 
 import hashlib
+import hmac
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -36,7 +37,7 @@ def _app(engine):
         with Session(engine) as session:
             yield SqlExperimentRepository(session)
 
-    return create_app(repository, FakeVerifier())
+    return create_app(repository, FakeVerifier(), assignment_salt=b"test-only-secret")
 
 
 @pytest.fixture
@@ -180,3 +181,71 @@ def test_concurrent_revision_numbers_and_single_active_revision(seeded_database)
         assert client.post(f"{second_path}/activate", headers=_auth("owner")).status_code == 200
     with Session(engine) as session:
         assert len(session.scalars(select(ExperimentRevision).where(ExperimentRevision.experiment_id == UUID(experiment_id))).all()) == 2
+
+
+def test_assignment_is_deterministic_durable_scoped_and_active_only(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Assignment
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]
+        revision_id = revision["id"]
+        path = f"{revisions}/{revision_id}/assignments"
+        payload = {"participant_id": "synthetic-participant-1"}
+        assert client.post(path, headers=_auth("owner"), json=payload).status_code == 409
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+        assert client.post(path, headers=_auth("member"), json=payload).status_code == 403
+        foreign = path.replace(str(workspace_id), str(other_workspace))
+        assert client.post(foreign, headers=_auth("other"), json=payload).status_code == 404
+        first = client.post(path, headers=_auth("owner"), json=payload)
+        assert first.status_code == 200, first.text
+        assigned = first.json()["data"]
+        digest = hmac.new(b"test-only-secret", b"synthetic:1:synthetic-participant-1", hashlib.sha256).digest()
+        expected = "control" if int.from_bytes(digest[:8], "big") / 2**64 < 0.5 else "treatment"
+        assert assigned["variant"] == expected
+        assert client.post(path, headers=_auth("owner"), json=payload).json()["data"] == assigned
+        with Session(engine) as session:
+            assert session.scalar(select(func.count()).select_from(Assignment)) == 1
+        assert client.post(f"{revisions}/{revision_id}/close", headers=_auth("owner")).status_code == 200
+        assert client.post(path, headers=_auth("owner"), json=payload).status_code == 409
+    restarted = create_engine(url)
+    try:
+        with Session(restarted) as session:
+            row = session.scalar(select(Assignment).where(Assignment.id == UUID(assigned["id"])))
+            assert row is not None and row.assignment_id == assigned["assignment_id"]
+    finally:
+        restarted.dispose()
+
+
+def test_concurrent_assignment_replay_has_one_persisted_row(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Assignment
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+    path = f"{revisions}/{revision_id}/assignments"
+
+    def assign_once():
+        with TestClient(_app(engine)) as client:
+            response = client.post(path, headers=_auth("owner"), json={"participant_id": "synthetic-race"})
+            assert response.status_code == 200, response.text
+            return response.json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = list(pool.map(lambda _index: assign_once(), range(2)))
+    assert first == second
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Assignment)) == 1
