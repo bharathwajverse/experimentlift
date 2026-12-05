@@ -1,0 +1,121 @@
+"""FastAPI factory; production startup requires explicit OIDC and PostgreSQL config."""
+
+import os
+from contextlib import contextmanager
+from typing import Callable, ContextManager
+from uuid import UUID
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
+from experimentlift.api.service import (
+    DuplicateExperiment, ExperimentRepository, ExperimentService,
+    PermissionDenied, ResourceNotFound,
+)
+
+
+class CreateExperiment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    experiment_key: str = Field(min_length=1, max_length=128)
+
+    @field_validator("experiment_key")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("experiment_key must not be blank")
+        return value
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={
+        "success": False, "data": None, "error": {"code": code, "message": message},
+    })
+
+
+def _subject(request: Request, verifier: TokenVerifier) -> str:
+    scheme, separator, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not separator or not token or token.strip() != token:
+        raise AuthenticationError
+    return verifier.subject(token)
+
+
+def create_app(
+    repository_factory: Callable[[], ContextManager[ExperimentRepository]],
+    verifier: TokenVerifier,
+) -> FastAPI:
+    app = FastAPI(title="ExperimentLift API", version="0.1.0")
+
+    @app.middleware("http")
+    async def authenticate_api(request: Request, call_next):
+        if request.url.path.startswith("/v1/"):
+            try:
+                request.state.subject = _subject(request, verifier)
+            except AuthenticationError:
+                return _error(401, "unauthorized", "A valid bearer token is required")
+        return await call_next(request)
+
+    @app.exception_handler(AuthenticationError)
+    async def unauthorized(_request: Request, _exc: AuthenticationError):
+        return _error(401, "unauthorized", "A valid bearer token is required")
+
+    @app.exception_handler(ResourceNotFound)
+    async def not_found(_request: Request, _exc: ResourceNotFound):
+        return _error(404, "not_found", "Resource not found")
+
+    @app.exception_handler(PermissionDenied)
+    async def forbidden(_request: Request, _exc: PermissionDenied):
+        return _error(403, "forbidden", "Insufficient workspace permission")
+
+    @app.exception_handler(DuplicateExperiment)
+    async def conflict(_request: Request, _exc: DuplicateExperiment):
+        return _error(409, "conflict", "Experiment key already exists")
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_request: Request, _exc: RequestValidationError):
+        return _error(422, "validation_error", "Invalid request")
+
+    @app.post("/v1/workspaces/{workspace_id}/experiments", status_code=201)
+    def create_experiment(workspace_id: UUID, body: CreateExperiment, request: Request):
+        subject = request.state.subject
+        with repository_factory() as repository:
+            record = ExperimentService(repository).create(subject, workspace_id, body.experiment_key)
+        return {"success": True, "data": record, "error": None}
+
+    @app.get("/v1/workspaces/{workspace_id}/experiments/{experiment_id}")
+    def get_experiment(workspace_id: UUID, experiment_id: UUID, request: Request):
+        subject = request.state.subject
+        with repository_factory() as repository:
+            record = ExperimentService(repository).get(subject, workspace_id, experiment_id)
+        return {"success": True, "data": record, "error": None}
+
+    return app
+
+
+def create_app_from_env() -> FastAPI:
+    """Construct the deployed API; never fall back to unauthenticated mode."""
+    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL")
+    missing = [key for key in required if not os.environ.get(key)]
+    if missing:
+        raise ValueError(f"Missing API configuration: {', '.join(missing)}")
+
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.experiment_repository import SqlExperimentRepository
+    from experimentlift.db.session import create_database_engine
+
+    engine = create_database_engine(os.environ["DATABASE_URL"])
+    verifier = OidcJwtVerifier(
+        os.environ["EXPERIMENTLIFT_OIDC_ISSUER"],
+        os.environ["EXPERIMENTLIFT_OIDC_AUDIENCE"],
+        os.environ["EXPERIMENTLIFT_OIDC_JWKS_URL"],
+    )
+
+    @contextmanager
+    def repository():
+        with Session(engine) as session:
+            yield SqlExperimentRepository(session)
+
+    return create_app(repository, verifier)

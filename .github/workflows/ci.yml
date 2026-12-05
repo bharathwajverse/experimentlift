@@ -67,9 +67,9 @@ jobs:
           python -m alembic check
           python -m pytest -q tests/test_db_migration.py
       - name: Verify PostgreSQL constraints and transactions
-        run: python -m pytest -q tests/test_db_postgres.py
+        run: python -m pytest -q tests/test_db_postgres.py tests/test_api_postgres.py
       - name: Regress statistical core
-        run: python -m pytest -q --ignore=tests/test_db_postgres.py --ignore=tests/test_db_migration.py
+        run: python -m pytest -q --ignore=tests/test_db_postgres.py --ignore=tests/test_db_migration.py --ignore=tests/test_api_postgres.py
   test:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
@@ -104,6 +104,7 @@ jobs:
           dist/experimentlift-*.whl
           hypothesis==6.170.17
           pytest==8.4.2
+          "httpx2>=2.18,<3"
 
       - name: Verify dependency consistency
         run: .artifact-venv/bin/python -m pip check
