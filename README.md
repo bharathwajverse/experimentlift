@@ -30,7 +30,7 @@ The CLI uses local synthetic data and in-process assignment state; it does not y
 
 ## Project status
 
-M0 and M1 are complete. [M2](docs/MASTER_ROADMAP.md) is in progress: its first authenticated create/read API slice is verified in PR CI, while the rest of the durable lifecycle remains open. There is **no frontend, AI provider, email integration, production deployment, or real customer data processing** today. See [progress](docs/PROGRESS.md), the [verification matrix](docs/VERIFICATION_MATRIX.md), and [known issues](docs/KNOWN_ISSUES.md) for demonstrated results and open gates.
+M0 and M1 are complete. [M2](docs/MASTER_ROADMAP.md) is in progress: its first authenticated create/read API slice is merged and verified in post-merge CI, while the rest of the durable lifecycle remains open. There is **no frontend, AI provider, email integration, production deployment, or real customer data processing** today. See [progress](docs/PROGRESS.md), the [verification matrix](docs/VERIFICATION_MATRIX.md), and [known issues](docs/KNOWN_ISSUES.md) for demonstrated results and open gates.
 
 To help improve the project, read [Contributing](CONTRIBUTING.md) and propose a focused, tested change.
 
