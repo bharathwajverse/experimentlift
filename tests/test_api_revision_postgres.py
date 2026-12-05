@@ -1,0 +1,182 @@
+"""Revision lifecycle and concurrency evidence against disposable PostgreSQL 16."""
+
+import hashlib
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("EXPERIMENTLIFT_TEST_DATABASE_URL"),
+    reason="requires disposable PostgreSQL test database",
+)
+
+
+class FakeVerifier:
+    def subject(self, token):
+        from experimentlift.api.auth import AuthenticationError
+
+        if token not in {"owner", "member", "other"}:
+            raise AuthenticationError
+        return token
+
+
+def _app(engine):
+    from sqlalchemy.orm import Session
+
+    from experimentlift.api.app import create_app
+    from experimentlift.db.experiment_repository import SqlExperimentRepository
+
+    @contextmanager
+    def repository():
+        with Session(engine) as session:
+            yield SqlExperimentRepository(session)
+
+    return create_app(repository, FakeVerifier())
+
+
+@pytest.fixture
+def seeded_database():
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import User, Workspace, WorkspaceMembership
+
+    url = os.environ["EXPERIMENTLIFT_TEST_DATABASE_URL"]
+    assert url.startswith("postgresql+psycopg://")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        assert connection.scalar(text("select current_setting('server_version_num')::int")) >= 160000
+        connection.execute(text("TRUNCATE TABLE users, workspaces CASCADE"))
+    workspace_id, other_workspace = uuid4(), uuid4()
+    with Session(engine) as session:
+        session.add_all([Workspace(id=workspace_id, name="Synthetic A"), Workspace(id=other_workspace, name="Synthetic B")])
+        session.flush()
+        users = {subject: uuid4() for subject in ("owner", "member", "other")}
+        session.add_all([User(id=user_id, external_subject=subject) for subject, user_id in users.items()])
+        session.flush()
+        session.add_all([
+            WorkspaceMembership(workspace_id=workspace_id, user_id=users["owner"], role="owner"),
+            WorkspaceMembership(workspace_id=workspace_id, user_id=users["member"], role="member"),
+            WorkspaceMembership(workspace_id=other_workspace, user_id=users["other"], role="owner"),
+        ])
+        session.commit()
+    yield url, engine, workspace_id, other_workspace
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE TABLE users, workspaces CASCADE"))
+    engine.dispose()
+
+
+def _auth(subject):
+    return {"Authorization": f"Bearer {subject}"}
+
+
+def _body():
+    now = datetime.now(UTC)
+    return {
+        "allocation": {"control": 0.5, "treatment": 0.5},
+        "practical_threshold": 0.01,
+        "started_at": (now - timedelta(days=1)).isoformat(),
+        "ends_at": (now + timedelta(days=1)).isoformat(),
+    }
+
+
+def _create_experiment(client, workspace_id):
+    response = client.post(
+        f"/v1/workspaces/{workspace_id}/experiments",
+        headers=_auth("owner"), json={"experiment_key": "synthetic"},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["data"]["id"]
+
+
+def test_revision_lifecycle_is_persisted_scoped_and_immutable(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, select, update
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import AuditEvent, ExperimentRevision, Variant
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        path = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        created = client.post(path, headers=_auth("owner"), json=_body())
+        assert created.status_code == 201, created.text
+        record = created.json()["data"]
+        revision_id = record["id"]
+        expected = hashlib.sha256(json.dumps(record["configuration"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        assert record["configuration_hash"] == expected
+        assert record["state"] == "draft" and record["number"] == 1
+        assert client.post(path, headers=_auth("member"), json=_body()).status_code == 403
+        assert client.get(f"{path}/{revision_id}", headers=_auth("member")).status_code == 200
+        foreign = path.replace(str(workspace_id), str(other_workspace))
+        assert client.get(f"{foreign}/{revision_id}", headers=_auth("other")).status_code == 404
+        assert client.post(f"{path}/{revision_id}/close", headers=_auth("owner")).status_code == 409
+        active = client.post(f"{path}/{revision_id}/activate", headers=_auth("owner"))
+        assert active.status_code == 200 and active.json()["data"]["state"] == "active"
+        assert client.post(f"{path}/{revision_id}/activate", headers=_auth("owner")).status_code == 409
+
+        with Session(engine) as session:
+            row = session.scalar(select(ExperimentRevision).where(ExperimentRevision.id == UUID(revision_id)))
+            assert row.configuration_hash == expected
+            variants = session.scalars(select(Variant).where(Variant.revision_id == UUID(revision_id))).all()
+            assert {variant.arm for variant in variants} == {"control", "treatment"}
+            assert sum(variant.allocation for variant in variants) == 1
+            with pytest.raises(DBAPIError):
+                session.execute(update(ExperimentRevision).where(ExperimentRevision.id == UUID(revision_id)).values(configuration={}))
+                session.commit()
+            session.rollback()
+
+        closed = client.post(f"{path}/{revision_id}/close", headers=_auth("owner"))
+        assert closed.status_code == 200 and closed.json()["data"]["state"] == "closed"
+        assert client.post(f"{path}/{revision_id}/close", headers=_auth("owner")).status_code == 409
+
+    restarted = create_engine(url)
+    try:
+        with TestClient(_app(restarted)) as client:
+            read = client.get(f"{path}/{revision_id}", headers=_auth("member"))
+            assert read.status_code == 200 and read.json()["data"]["state"] == "closed"
+        with Session(restarted) as session:
+            actions = session.scalars(select(AuditEvent.action).where(
+                AuditEvent.experiment_id == UUID(experiment_id),
+            ).order_by(AuditEvent.occurred_at)).all()
+            assert actions == ["revision.created", "revision.activated", "revision.closed"]
+    finally:
+        restarted.dispose()
+
+
+def test_concurrent_revision_numbers_and_single_active_revision(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import ExperimentRevision
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+    path = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+
+    def create():
+        with TestClient(_app(engine)) as client:
+            response = client.post(path, headers=_auth("owner"), json=_body())
+            assert response.status_code == 201, response.text
+            return response.json()["data"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = list(pool.map(lambda _index: create(), range(2)))
+    assert {first["number"], second["number"]} == {1, 2}
+    with TestClient(_app(engine)) as client:
+        first_path, second_path = f"{path}/{first['id']}", f"{path}/{second['id']}"
+        assert client.post(f"{first_path}/activate", headers=_auth("owner")).status_code == 200
+        assert client.post(f"{second_path}/activate", headers=_auth("owner")).status_code == 409
+        assert client.post(f"{first_path}/close", headers=_auth("owner")).status_code == 200
+        assert client.post(f"{second_path}/activate", headers=_auth("owner")).status_code == 200
+    with Session(engine) as session:
+        assert len(session.scalars(select(ExperimentRevision).where(ExperimentRevision.experiment_id == UUID(experiment_id))).all()) == 2

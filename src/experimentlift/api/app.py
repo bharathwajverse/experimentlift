@@ -2,19 +2,21 @@
 
 import os
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Callable, ContextManager
 from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
 from experimentlift.api.service import (
     DuplicateExperiment, ExperimentRepository, ExperimentService,
-    PermissionDenied, ResourceNotFound,
+    PermissionDenied, ResourceNotFound, RevisionConflict, RevisionDraft,
 )
+from experimentlift.models import AnalysisConfig, ExperimentConfig
 
 
 class CreateExperiment(BaseModel):
@@ -27,6 +29,26 @@ class CreateExperiment(BaseModel):
         if not value.strip():
             raise ValueError("experiment_key must not be blank")
         return value
+
+
+class CreateRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allocation: dict[str, float]
+    practical_threshold: float
+    started_at: datetime
+    ends_at: datetime
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+
+    @model_validator(mode="after")
+    def valid_configuration(self) -> "CreateRevision":
+        try:
+            ExperimentConfig(
+                experiment_key="validation", revision=1,
+                **self.model_dump(),
+            )
+        except ValidationError as exc:
+            raise ValueError("Invalid experiment configuration") from exc
+        return self
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -73,6 +95,10 @@ def create_app(
     async def conflict(_request: Request, _exc: DuplicateExperiment):
         return _error(409, "conflict", "Experiment key already exists")
 
+    @app.exception_handler(RevisionConflict)
+    async def revision_conflict(_request: Request, _exc: RevisionConflict):
+        return _error(409, "conflict", "Revision transition is not allowed")
+
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, _exc: RequestValidationError):
         return _error(422, "validation_error", "Invalid request")
@@ -90,6 +116,47 @@ def create_app(
         with repository_factory() as repository:
             record = ExperimentService(repository).get(subject, workspace_id, experiment_id)
         return {"success": True, "data": record, "error": None}
+
+    revision_path = "/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+
+    @app.post(revision_path, status_code=201)
+    def create_revision(workspace_id: UUID, experiment_id: UUID, body: CreateRevision, request: Request):
+        draft = RevisionDraft(
+            allocation=body.allocation,
+            practical_threshold=body.practical_threshold,
+            started_at=body.started_at,
+            ends_at=body.ends_at,
+            analysis=body.analysis,
+        )
+        with repository_factory() as repository:
+            record = ExperimentService(repository).create_revision(
+                request.state.subject, workspace_id, experiment_id, draft,
+            )
+        return {"success": True, "data": record, "error": None}
+
+    @app.get(revision_path + "/{revision_id}")
+    def get_revision(workspace_id: UUID, experiment_id: UUID, revision_id: UUID, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).get_revision(
+                request.state.subject, workspace_id, experiment_id, revision_id,
+            )
+        return {"success": True, "data": record, "error": None}
+
+    def transition(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                   request: Request, state: str):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).transition_revision(
+                request.state.subject, workspace_id, experiment_id, revision_id, state,
+            )
+        return {"success": True, "data": record, "error": None}
+
+    @app.post(revision_path + "/{revision_id}/activate")
+    def activate_revision(workspace_id: UUID, experiment_id: UUID, revision_id: UUID, request: Request):
+        return transition(workspace_id, experiment_id, revision_id, request, "active")
+
+    @app.post(revision_path + "/{revision_id}/close")
+    def close_revision(workspace_id: UUID, experiment_id: UUID, revision_id: UUID, request: Request):
+        return transition(workspace_id, experiment_id, revision_id, request, "closed")
 
     return app
 
