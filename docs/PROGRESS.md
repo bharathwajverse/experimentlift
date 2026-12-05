@@ -1,36 +1,30 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PostgreSQL foundation PASS; M2 in progress
+## Current phase: M0 PASS; M1 PASS; M2 closeout in progress
 
-The first M2 API slice is in PR #7, branch `feat/m2-api-foundation`, commit
-`bfa87442c00fa1a43ce7eb34a8820583df94a8a3`. It implements OIDC JWT
-verification, workspace owner experiment creation, member read access,
-PostgreSQL persistence and membership locking. PR Actions run `47484482164`
-completed successfully in all five jobs: PostgreSQL 16 integration and the
-Python 3.11–3.14 wheel matrix. The PostgreSQL job ran 14 integration tests
-(including both new API tests), one migration test, and 80 non-DB regressions.
-The local environment ran 80 tests with 14 PostgreSQL skips; local PostgreSQL
-evidence remains unavailable. Independent review identified a missing
-isolated-wheel test dependency and membership revocation race; both were fixed
-before the green run. This slice is not the full M2 milestone: revision
-lifecycle, durable assignment and ingestion, analysis/report endpoints, and
-full E2E remain open in issue #6. PR #7 merged at
-`53e3ce2c10a50315bb679a31f1067563cf36adee`; post-merge Actions run
-`47484832514` passed all five jobs on that exact `main` SHA.
+M2's authenticated PostgreSQL API is on `main` through PRs #7, #9, #10, #11,
+#12 and #13. It supports workspace-scoped experiment/revision lifecycle,
+deterministic durable assignment, replay-safe event/exposure ingestion, and
+append-only versioned analyses. PR #13's synthetic two-arm API-to-database
+test completed a measurement window and independently checked the `COMPLETE`,
+`VALID`, inconclusive report against its inputs. Its final PR run
+`47534456801` and post-merge `main` run `47534641941` passed PostgreSQL 16
+and Python 3.11–3.14, all five jobs on each exact commit. The local suite has
+91 passing tests and 26 PostgreSQL-only skips; local PostgreSQL is unavailable.
 
-Since then, PR #9 merged the revision lifecycle at `6ebc56f`; PR CI
-`47506984958` and post-merge CI `47507089304` passed all five jobs.
-PR #10 adds owner-only durable assignment on active revisions, stable
-workspace-scoped HMAC allocation, replay after closure, and validation at the
-database time boundary. Its final feature run `47508035834` passed PostgreSQL
-16 integration plus Python 3.11–3.14, five jobs total. Local tests: 87 passed,
-19 PostgreSQL-only skipped. Independent review findings on replay, tenant
-isolation, timestamp consistency, NUL input and existing deployment startup
-were fixed before that green run. PR #10 remains open at this checkpoint;
-event/exposure ingestion, analysis/report endpoints, and full synthetic API
-E2E remain M2 work in issue #6.
+Independent reviews of the M2 slices found and resolved input, replay,
+isolation, clock and startup compatibility defects before merge. The report's
+`SYNTHETIC`/`OBSERVED` source is declared by the caller, not independently
+attested. A public deployment still requires gateway request-size/rate limits;
+no public service or real customer data processing is claimed. M2 closeout
+now checks full-suite coverage and documentation consistency. The detailed
+evidence is in `VERIFICATION_MATRIX.md`; issue #6 remains open until closeout.
 
 ## Earlier M1 status and historical audit
+
+The sections below record earlier checkpoints. Statements about missing
+FastAPI or a blocked Phase 3 describe those historical checkpoints, not the
+current M2 implementation.
 
 M0 merged at `3226b7eef9cf3b21007462fd24cc8c5130d43080` with
 post-merge CI run `44876504981` passing Python 3.11–3.14.

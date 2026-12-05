@@ -1,4 +1,4 @@
-# M1 PostgreSQL contract (pending CI verification)
+# M1 PostgreSQL contract (verified in PostgreSQL 16 CI)
 
 PostgreSQL 16 is the integration target, Psycopg 3 is the driver, SQLAlchemy
 2.x owns the relational metadata and Alembic owns migration history. All stored
