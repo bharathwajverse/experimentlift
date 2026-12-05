@@ -5,8 +5,26 @@ from __future__ import annotations
 import hashlib
 import hmac
 from math import isfinite
+from uuid import UUID
 
 from .models import Assignment
+
+
+def derive_assignment_key(salt: bytes, workspace_id: UUID, experiment_id: UUID) -> bytes:
+    """Separate assignment HMAC namespaces across workspaces and experiments."""
+    namespace = b"experimentlift:assignment:v1:" + workspace_id.bytes + experiment_id.bytes
+    return hmac.new(salt, namespace, hashlib.sha256).digest()
+
+
+def choose_variant(salt: bytes, experiment_key: str, revision: int,
+                   participant_id: str, allocation: dict[str, float]) -> str:
+    """Select an arm reproducibly from a revision-scoped HMAC bucket."""
+    digest = hmac.new(
+        salt, f"{experiment_key}:{revision}:{participant_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    bucket = int.from_bytes(digest[:8], "big") / 2**64
+    return "control" if bucket < allocation["control"] else "treatment"
 
 
 class AssignmentStore:
@@ -56,20 +74,10 @@ class AssignmentStore:
         if participant_id in self._assignments:
             return self._assignments[participant_id]
 
-        digest = hmac.new(
-            self._salt,
-            f"{self.experiment_key}:{self.revision}:{participant_id}".encode("utf-8"),
-            hashlib.sha256,
-        ).digest()
-        bucket = int.from_bytes(digest[:8], "big") / 2**64
-        cumulative = 0.0
-        variant = "treatment"
-        for candidate in ("control", "treatment"):
-            probability = self.allocation[candidate]
-            cumulative += probability
-            if bucket < cumulative:
-                variant = candidate
-                break
+        variant = choose_variant(
+            self._salt, self.experiment_key, self.revision, participant_id,
+            self.allocation,
+        )
         assignment_digest = hmac.new(
             self._salt,
             (

@@ -18,6 +18,18 @@ full E2E remain open in issue #6. PR #7 merged at
 `53e3ce2c10a50315bb679a31f1067563cf36adee`; post-merge Actions run
 `47484832514` passed all five jobs on that exact `main` SHA.
 
+Since then, PR #9 merged the revision lifecycle at `6ebc56f`; PR CI
+`47506984958` and post-merge CI `47507089304` passed all five jobs.
+PR #10 adds owner-only durable assignment on active revisions, stable
+workspace-scoped HMAC allocation, replay after closure, and validation at the
+database time boundary. Its final feature run `47508035834` passed PostgreSQL
+16 integration plus Python 3.11–3.14, five jobs total. Local tests: 87 passed,
+19 PostgreSQL-only skipped. Independent review findings on replay, tenant
+isolation, timestamp consistency, NUL input and existing deployment startup
+were fixed before that green run. PR #10 remains open at this checkpoint;
+event/exposure ingestion, analysis/report endpoints, and full synthetic API
+E2E remain M2 work in issue #6.
+
 ## Earlier M1 status and historical audit
 
 M0 merged at `3226b7eef9cf3b21007462fd24cc8c5130d43080` with

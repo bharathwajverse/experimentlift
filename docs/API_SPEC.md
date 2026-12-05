@@ -12,6 +12,7 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}` | workspace owner or member | 200 and revision record |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/activate` | workspace owner | 200 and active revision |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/close` | workspace owner | 200 and closed revision |
+| POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/assignments` | workspace owner | 200 and persisted assignment |
 
 POST accepts `{"experiment_key": "opaque-key"}`. The key must be a nonblank
 string of at most 128 characters; unknown fields are rejected. Records have
@@ -36,11 +37,31 @@ closed configuration cannot be edited. Each lifecycle change writes an audit
 event in the same transaction. Owner and member authorization is checked before
 workspace-scoped data access; foreign resources return 404.
 
+Assignment accepts `{"participant_id": "opaque-participant"}` with a nonblank
+identifier of at most 256 characters. The revision must be active and within
+its measurement window for new participants; otherwise the response is 409.
+An existing participant can replay the same revision assignment after closure
+or the measurement window to recover the original ID. A workspace- and
+experiment-scoped HMAC key derives a revision-specific bucket that selects the
+control or treatment arm from the frozen allocation.
+Identical retries return the same persisted assignment and assignment ID;
+an existing participant bound to another revision returns 409. The response
+contains `id`, `workspace_id`, `experiment_id`, `revision_id`, `variant`,
+`participant_id`, `assignment_id`, and `assigned_at`. Cross-workspace and
+unknown IDs return 404. The endpoint is limited to workspace owners until a
+separate rollout principal and permission model are implemented. The API does
+not log the assignment salt or participant identifier.
+
 Every `/v1/` request requires a bearer JWT signed with RS256. Verification
 requires the configured issuer, audience, expiration, and subject. Deployment
 must set `DATABASE_URL` (PostgreSQL with Psycopg 3),
 `EXPERIMENTLIFT_OIDC_ISSUER`, `EXPERIMENTLIFT_OIDC_AUDIENCE`, and
-`EXPERIMENTLIFT_OIDC_JWKS_URL` (HTTPS). The token subject must already map to
+`EXPERIMENTLIFT_OIDC_JWKS_URL` (HTTPS). The assignment endpoint additionally
+requires `EXPERIMENTLIFT_ASSIGNMENT_SALT` (at least 32 UTF-8 bytes, managed as a
+secret); without it, existing experiment/revision routes remain available and
+assignment returns 503. Changing the salt after assignments exist can change deterministic
+arm selection for new participants; retain it across restarts and rotate only
+with an explicit migration plan. The token subject must already map to
 a `users.external_subject` row with a workspace membership; the first slice
 does not provision users or memberships. Run with
 `uvicorn experimentlift.api.app:create_app_from_env --factory` only after
@@ -48,6 +69,6 @@ migrating and seeding the intended database. The JWKS endpoint
 must be operated or trusted by the deployment owner. Put the API behind a
 gateway with request-size and rate limits until these controls are built in.
 
-Assignment, event ingestion, analysis, reports, history, user provisioning, and
-a frontend HTTP flow remain M2 work. Revision lifecycle is not evidence that
-those later flows exist.
+Event ingestion, analysis, reports, history, user provisioning, and a frontend
+HTTP flow remain M2 work. Assignment and revision lifecycle are not evidence
+that those later flows exist.

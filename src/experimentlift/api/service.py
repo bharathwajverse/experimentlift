@@ -24,6 +24,10 @@ class RevisionConflict(Exception):
     """The requested lifecycle transition is not allowed."""
 
 
+class AssignmentConflict(Exception):
+    """The participant cannot be assigned on this revision."""
+
+
 @dataclass(frozen=True)
 class ExperimentRecord:
     id: UUID
@@ -53,6 +57,18 @@ class RevisionRecord:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class AssignmentRecord:
+    id: UUID
+    workspace_id: UUID
+    experiment_id: UUID
+    revision_id: UUID
+    variant: str
+    participant_id: str
+    assignment_id: str
+    assigned_at: datetime
+
+
 class ExperimentRepository(Protocol):
     def membership_role(self, subject: str, workspace_id: UUID) -> str | None: ...
     def create_experiment(self, workspace_id: UUID, experiment_key: str) -> ExperimentRecord: ...
@@ -60,6 +76,8 @@ class ExperimentRepository(Protocol):
     def create_revision(self, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord | None: ...
     def get_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID) -> RevisionRecord | None: ...
     def transition_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID, target_state: str) -> RevisionRecord | None: ...
+    def assign_participant(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                           participant_id: str, salt: bytes) -> AssignmentRecord | None: ...
 
 
 class ExperimentService:
@@ -104,6 +122,18 @@ class ExperimentService:
         if self._role(subject, workspace_id) != "owner":
             raise PermissionDenied
         record = self.repository.transition_revision(workspace_id, experiment_id, revision_id, target_state)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def assign_participant(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                           revision_id: UUID, participant_id: str,
+                           salt: bytes) -> AssignmentRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.assign_participant(
+            workspace_id, experiment_id, revision_id, participant_id, salt,
+        )
         if record is None:
             raise ResourceNotFound
         return record
