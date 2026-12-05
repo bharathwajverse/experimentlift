@@ -86,3 +86,25 @@ def test_assignment_hmac_namespace_is_independent_across_workspaces():
     assert derive_assignment_key(secret, workspace_a, experiment_id) != derive_assignment_key(
         secret, workspace_b, experiment_id,
     )
+
+
+def test_existing_api_starts_without_assignment_salt(monkeypatch):
+    from experimentlift.api import app as api_module
+    from experimentlift.db import session as db_session
+
+    for key, value in {
+        "DATABASE_URL": "postgresql+psycopg://synthetic@localhost/test",
+        "EXPERIMENTLIFT_OIDC_ISSUER": "https://issuer.example.test/",
+        "EXPERIMENTLIFT_OIDC_AUDIENCE": "experimentlift",
+        "EXPERIMENTLIFT_OIDC_JWKS_URL": "https://issuer.example.test/jwks",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("EXPERIMENTLIFT_ASSIGNMENT_SALT", raising=False)
+    monkeypatch.setattr(db_session, "create_database_engine", lambda _url: object())
+    monkeypatch.setattr(api_module, "OidcJwtVerifier", lambda *_args: Verifier())
+    app = api_module.create_app_from_env()
+    client = TestClient(app)
+    assert client.get("/openapi.json").status_code == 200
+    path = f"/v1/workspaces/{uuid4()}/experiments/{uuid4()}/revisions/{uuid4()}/assignments"
+    response = client.post(path, headers=_auth("owner"), json={"participant_id": "synthetic"})
+    assert response.status_code == 503

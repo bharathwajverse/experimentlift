@@ -205,12 +205,13 @@ def create_app(
 
 def create_app_from_env() -> FastAPI:
     """Construct the deployed API; never fall back to unauthenticated mode."""
-    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL", "EXPERIMENTLIFT_ASSIGNMENT_SALT")
+    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL")
     missing = [key for key in required if not os.environ.get(key)]
     if missing:
         raise ValueError(f"Missing API configuration: {', '.join(missing)}")
-    assignment_salt = os.environ["EXPERIMENTLIFT_ASSIGNMENT_SALT"].encode("utf-8")
-    if len(assignment_salt) < 32:
+    configured_salt = os.environ.get("EXPERIMENTLIFT_ASSIGNMENT_SALT")
+    assignment_salt = configured_salt.encode("utf-8") if configured_salt else None
+    if assignment_salt is not None and len(assignment_salt) < 32:
         raise ValueError("EXPERIMENTLIFT_ASSIGNMENT_SALT must be at least 32 bytes")
 
     from sqlalchemy.orm import Session

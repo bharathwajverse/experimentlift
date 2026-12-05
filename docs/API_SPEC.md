@@ -56,9 +56,10 @@ Every `/v1/` request requires a bearer JWT signed with RS256. Verification
 requires the configured issuer, audience, expiration, and subject. Deployment
 must set `DATABASE_URL` (PostgreSQL with Psycopg 3),
 `EXPERIMENTLIFT_OIDC_ISSUER`, `EXPERIMENTLIFT_OIDC_AUDIENCE`, and
-`EXPERIMENTLIFT_OIDC_JWKS_URL` (HTTPS), and
-`EXPERIMENTLIFT_ASSIGNMENT_SALT` (at least 32 UTF-8 bytes, managed as a
-secret). Changing the salt after assignments exist can change deterministic
+`EXPERIMENTLIFT_OIDC_JWKS_URL` (HTTPS). The assignment endpoint additionally
+requires `EXPERIMENTLIFT_ASSIGNMENT_SALT` (at least 32 UTF-8 bytes, managed as a
+secret); without it, existing experiment/revision routes remain available and
+assignment returns 503. Changing the salt after assignments exist can change deterministic
 arm selection for new participants; retain it across restarts and rotate only
 with an explicit migration plan. The token subject must already map to
 a `users.external_subject` row with a workspace membership; the first slice
