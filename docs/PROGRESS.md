@@ -14,7 +14,9 @@ evidence remains unavailable. Independent review identified a missing
 isolated-wheel test dependency and membership revocation race; both were fixed
 before the green run. This slice is not the full M2 milestone: revision
 lifecycle, durable assignment and ingestion, analysis/report endpoints, and
-full E2E remain open in issue #6. Merge and post-merge CI are still pending.
+full E2E remain open in issue #6. PR #7 merged at
+`53e3ce2c10a50315bb679a31f1067563cf36adee`; post-merge Actions run
+`47484832514` passed all five jobs on that exact `main` SHA.
 
 ## Earlier M1 status and historical audit
 
