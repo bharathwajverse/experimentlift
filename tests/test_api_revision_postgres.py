@@ -468,3 +468,95 @@ def test_concurrent_analysis_runs_allocate_unique_numbers(seeded_database):
         assert set(pool.map(lambda _index: create(), range(2))) == {1, 2}
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2
+
+
+def test_complete_two_arm_synthetic_api_to_database_decision(seeded_database):
+    """Exercise every API stage and compare the final decision to direct counts."""
+    import time
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.assignment import choose_variant, derive_assignment_key
+    from experimentlift.db.models import AnalysisRun
+
+    url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        window = _body()
+        ends_at = datetime.now(UTC) + timedelta(seconds=15)
+        window["ends_at"] = ends_at.isoformat()
+        created = client.post(revisions, headers=_auth("owner"), json=window)
+        assert created.status_code == 201, created.text
+        revision = created.json()["data"]
+        base = f"{revisions}/{revision['id']}"
+        assert client.post(f"{base}/activate", headers=_auth("owner")).status_code == 200
+
+        salt = derive_assignment_key(b"test-only-secret", workspace_id, UUID(experiment_id))
+        participants = {}
+        for index in range(100):
+            participant = f"synthetic-complete-{index}"
+            arm = choose_variant(salt, "synthetic", 1, participant,
+                                 {"control": 0.5, "treatment": 0.5})
+            participants.setdefault(arm, participant)
+            if len(participants) == 2:
+                break
+        assert set(participants) == {"control", "treatment"}
+
+        for arm, participant in participants.items():
+            assigned = client.post(f"{base}/assignments", headers=_auth("owner"),
+                                   json={"participant_id": participant})
+            assert assigned.status_code == 200, assigned.text
+            assignment = assigned.json()["data"]
+            assert assignment["variant"] == arm
+            status = "converted" if arm == "treatment" else "not_converted"
+            outcome = client.post(f"{base}/events", headers=_auth("owner"), json={
+                "assignment_id": assignment["id"], "idempotency_key": f"outcome-{arm}",
+                "status": status, "source": "synthetic-e2e",
+                "occurred_at": assignment["assigned_at"],
+            })
+            assert outcome.status_code == 200, outcome.text
+            exposure = client.post(f"{base}/exposures", headers=_auth("owner"), json={
+                "assignment_id": assignment["id"], "exposure_id": f"view-{arm}",
+                "occurred_at": assignment["assigned_at"],
+            })
+            assert exposure.status_code == 200, exposure.text
+
+        assert client.post(f"{base}/close", headers=_auth("owner")).status_code == 200
+        time.sleep(max(0, (ends_at - datetime.now(UTC)).total_seconds() + 0.3))
+        analyses = f"{base}/analyses"
+        response = client.post(analyses, headers=_auth("owner"),
+                               json={"data_source": "SYNTHETIC"})
+        assert response.status_code == 201, response.text
+        run = response.json()["data"]
+        report = run["result"]
+        assert report["status"] == "COMPLETE" and report["validity"] == "VALID"
+        assert report["data_source"] == "SYNTHETIC"
+        assert report["configuration_hash"] == revision["configuration_hash"]
+        assert report["report_version"] == run["report_version"]
+        assert report["arms"]["control"]["assigned"] == 1
+        assert report["arms"]["treatment"]["assigned"] == 1
+        assert report["arms"]["control"]["conversions"] == 0
+        assert report["arms"]["treatment"]["conversions"] == 1
+        assert report["arms"]["control"]["exposed"] == 1
+        assert report["arms"]["treatment"]["exposed"] == 1
+        assert report["risk_difference"] == 1.0
+        assert report["primary_test"]["method"] == "fisher_exact"
+        assert report["primary_test"]["p_value"] == 1.0
+        assert report["verdict"] == "inconclusive"
+        assert not report["critical_issues"]
+        assert all(participant not in json.dumps(report)
+                   for participant in participants.values())
+
+    restarted = create_engine(url)
+    try:
+        with TestClient(_app(restarted)) as client:
+            assert client.get(f"{analyses}/{run['id']}",
+                              headers=_auth("member")).json()["data"] == run
+            assert client.get(analyses, headers=_auth("member")).json()["data"] == [run]
+        with Session(restarted) as session:
+            assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 1
+    finally:
+        restarted.dispose()
