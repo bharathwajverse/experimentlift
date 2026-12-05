@@ -39,8 +39,11 @@ workspace-scoped data access; foreign resources return 404.
 
 Assignment accepts `{"participant_id": "opaque-participant"}` with a nonblank
 identifier of at most 256 characters. The revision must be active and within
-its measurement window; otherwise the response is 409. A revision-scoped HMAC
-bucket selects the control or treatment arm from the frozen allocation.
+its measurement window for new participants; otherwise the response is 409.
+An existing participant can replay the same revision assignment after closure
+or the measurement window to recover the original ID. A workspace- and
+experiment-scoped HMAC key derives a revision-specific bucket that selects the
+control or treatment arm from the frozen allocation.
 Identical retries return the same persisted assignment and assignment ID;
 an existing participant bound to another revision returns 409. The response
 contains `id`, `workspace_id`, `experiment_id`, `revision_id`, `variant`,

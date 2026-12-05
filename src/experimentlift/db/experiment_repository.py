@@ -1,7 +1,6 @@
 """PostgreSQL adapter for the first experiment API slice."""
 
 from decimal import Decimal
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -9,13 +8,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from experimentlift.analysis import configuration_hash
-from experimentlift.assignment import choose_variant
+from experimentlift.assignment import choose_variant, derive_assignment_key
 from experimentlift.api.service import (
     AssignmentConflict, AssignmentRecord, DuplicateExperiment, ExperimentRecord,
     RevisionConflict, RevisionDraft, RevisionRecord,
 )
 from experimentlift.db.models import (
-    AuditEvent, Experiment, ExperimentRevision, User, Variant, WorkspaceMembership,
+    Assignment as DbAssignment, AuditEvent, Experiment, ExperimentRevision,
+    User, Variant, WorkspaceMembership,
 )
 from experimentlift.models import ExperimentConfig
 from experimentlift.db.store import AssignmentConflict as StoreAssignmentConflict, assign
@@ -176,12 +176,29 @@ class SqlExperimentRepository:
         ).with_for_update(read=True))
         if revision is None:
             return None
-        now = datetime.now(UTC)
+        existing = self.session.scalar(select(DbAssignment).where(
+            DbAssignment.workspace_id == workspace_id,
+            DbAssignment.experiment_id == experiment_id,
+            DbAssignment.participant_id == participant_id,
+        ))
+        if existing is not None:
+            if existing.revision_id != revision_id:
+                raise AssignmentConflict
+            original_variant = self.session.scalar(select(Variant).where(
+                Variant.workspace_id == workspace_id,
+                Variant.revision_id == revision_id,
+                Variant.id == existing.variant_id,
+            ))
+            if original_variant is None:
+                raise RuntimeError("persisted assignment has no variant")
+            return _assignment_record(existing, original_variant.arm)
+        now = self.session.scalar(select(func.clock_timestamp()))
         if revision.state != "active" or not revision.starts_at <= now <= revision.ends_at:
             raise AssignmentConflict
         allocation = revision.configuration["allocation"]
+        scoped_key = derive_assignment_key(salt, workspace_id, experiment_id)
         arm = choose_variant(
-            salt, revision.configuration["experiment_key"], revision.number,
+            scoped_key, revision.configuration["experiment_key"], revision.number,
             participant_id, allocation,
         )
         variant = self.session.scalar(select(Variant).where(
@@ -194,7 +211,7 @@ class SqlExperimentRepository:
         try:
             row = assign(
                 self.session, workspace_id, experiment_id, revision_id,
-                participant_id, variant.id,
+                participant_id, variant.id, assigned_at=now,
             )
         except StoreAssignmentConflict as exc:
             raise AssignmentConflict from exc

@@ -5,8 +5,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 from math import isfinite
+from uuid import UUID
 
 from .models import Assignment
+
+
+def derive_assignment_key(salt: bytes, workspace_id: UUID, experiment_id: UUID) -> bytes:
+    """Separate assignment HMAC namespaces across workspaces and experiments."""
+    namespace = b"experimentlift:assignment:v1:" + workspace_id.bytes + experiment_id.bytes
+    return hmac.new(salt, namespace, hashlib.sha256).digest()
 
 
 def choose_variant(salt: bytes, experiment_key: str, revision: int,

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from experimentlift.api.app import create_app
 from experimentlift.api.auth import AuthenticationError
 from experimentlift.api.service import AssignmentRecord
+from experimentlift.assignment import derive_assignment_key
 
 
 class Verifier:
@@ -72,7 +73,16 @@ def test_assignment_auth_scope_and_validation_fail_closed():
                        headers=_auth("owner"), json={"participant_id": "synthetic-1"}).status_code == 404
     assert client.post(path.replace(str(repository.revision_id), str(uuid4())),
                        headers=_auth("owner"), json={"participant_id": "synthetic-1"}).status_code == 404
-    for body in ({}, {"participant_id": " "}, {"participant_id": "x", "extra": 1},
+    for body in ({}, {"participant_id": " "}, {"participant_id": "a\u0000b"},
+                 {"participant_id": "x", "extra": 1},
                  {"participant_id": "x" * 257}):
         assert client.post(path, headers=_auth("owner"), json=body).status_code == 422
     assert repository.records == {}
+
+
+def test_assignment_hmac_namespace_is_independent_across_workspaces():
+    workspace_a, workspace_b, experiment_id = uuid4(), uuid4(), uuid4()
+    secret = b"test-only-secret"
+    assert derive_assignment_key(secret, workspace_a, experiment_id) != derive_assignment_key(
+        secret, workspace_b, experiment_id,
+    )

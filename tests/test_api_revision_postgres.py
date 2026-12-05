@@ -185,9 +185,10 @@ def test_concurrent_revision_numbers_and_single_active_revision(seeded_database)
 
 def test_assignment_is_deterministic_durable_scoped_and_active_only(seeded_database):
     from fastapi.testclient import TestClient
-    from sqlalchemy import func, select
+    from sqlalchemy import create_engine, func, select
     from sqlalchemy.orm import Session
 
+    from experimentlift.assignment import derive_assignment_key
     from experimentlift.db.models import Assignment
 
     url, engine, workspace_id, other_workspace = seeded_database
@@ -206,14 +207,19 @@ def test_assignment_is_deterministic_durable_scoped_and_active_only(seeded_datab
         first = client.post(path, headers=_auth("owner"), json=payload)
         assert first.status_code == 200, first.text
         assigned = first.json()["data"]
-        digest = hmac.new(b"test-only-secret", b"synthetic:1:synthetic-participant-1", hashlib.sha256).digest()
+        assert (datetime.fromisoformat(revision["configuration"]["started_at"])
+                <= datetime.fromisoformat(assigned["assigned_at"])
+                <= datetime.fromisoformat(revision["configuration"]["ends_at"]))
+        scoped_key = derive_assignment_key(b"test-only-secret", workspace_id, UUID(experiment_id))
+        digest = hmac.new(scoped_key, b"synthetic:1:synthetic-participant-1", hashlib.sha256).digest()
         expected = "control" if int.from_bytes(digest[:8], "big") / 2**64 < 0.5 else "treatment"
         assert assigned["variant"] == expected
         assert client.post(path, headers=_auth("owner"), json=payload).json()["data"] == assigned
         with Session(engine) as session:
             assert session.scalar(select(func.count()).select_from(Assignment)) == 1
         assert client.post(f"{revisions}/{revision_id}/close", headers=_auth("owner")).status_code == 200
-        assert client.post(path, headers=_auth("owner"), json=payload).status_code == 409
+        assert client.post(path, headers=_auth("owner"), json=payload).json()["data"] == assigned
+        assert client.post(path, headers=_auth("owner"), json={"participant_id": "synthetic-new"}).status_code == 409
     restarted = create_engine(url)
     try:
         with Session(restarted) as session:

@@ -27,6 +27,7 @@ def _utc(value: datetime) -> datetime:
 def assign(
     session: Session, workspace_id: UUID, experiment_id: UUID,
     revision_id: UUID, participant_id: str, variant_id: UUID,
+    assigned_at: datetime | None = None,
 ) -> Assignment:
     if not participant_id or not participant_id.strip():
         raise ValueError("participant_id must not be empty")
@@ -35,6 +36,8 @@ def assign(
         revision_id=revision_id, participant_id=participant_id,
         variant_id=variant_id, assignment_id=uuid4().hex,
     )
+    if assigned_at is not None:
+        candidate["assigned_at"] = _utc(assigned_at)
     session.execute(
         insert(Assignment).values(**candidate)
         .on_conflict_do_nothing(constraint="uq_assignment_participant")

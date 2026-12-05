@@ -71,8 +71,8 @@ class CreateAssignment(BaseModel):
     @field_validator("participant_id")
     @classmethod
     def nonblank_participant(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("participant_id must not be blank")
+        if not value.strip() or "\x00" in value:
+            raise ValueError("participant_id must be nonblank and contain no NUL")
         return value
 
 
