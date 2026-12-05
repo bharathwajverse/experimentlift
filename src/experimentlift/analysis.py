@@ -8,6 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite, sqrt
+from typing import Literal
 
 from scipy.stats import chisquare, fisher_exact, norm
 from statsmodels.stats.proportion import (
@@ -50,6 +51,7 @@ def analyze_experiment(
     *,
     exposures: list[Exposure] | None = None,
     now: datetime,
+    data_source: Literal["SYNTHETIC", "OBSERVED"] = "SYNTHETIC",
 ) -> AnalysisReport:
     """Analyze one frozen experiment revision using assigned-population ITT."""
     if now.tzinfo is None or now.utcoffset() is None:
@@ -255,6 +257,7 @@ def analyze_experiment(
         else None
     )
     return AnalysisReport(
+        data_source=data_source,
         experiment_key=config.experiment_key,
         experiment_revision=config.revision,
         configuration_hash=configuration_hash(config),

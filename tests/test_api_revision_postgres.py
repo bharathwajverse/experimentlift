@@ -377,3 +377,94 @@ def test_concurrent_conflicting_outcomes_have_one_winner(seeded_database):
     assert sorted(codes) == [200, 409]
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Event)) == 1
+
+
+def test_analysis_run_reconstructs_stored_evidence_and_survives_restart(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import AnalysisRun, AuditEvent
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        created = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]
+        revision_id = created["id"]
+        base = f"{revisions}/{revision_id}"
+        analyses = f"{base}/analyses"
+        assert client.post(analyses, headers=_auth("owner"),
+                           json={"data_source": "SYNTHETIC"}).status_code == 409
+        assert client.post(f"{base}/activate", headers=_auth("owner")).status_code == 200
+        assignment = client.post(f"{base}/assignments", headers=_auth("owner"),
+                                 json={"participant_id": "synthetic-report-person"}).json()["data"]
+        assert client.post(f"{base}/events", headers=_auth("owner"), json={
+            "assignment_id": assignment["id"], "idempotency_key": "synthetic-report-outcome",
+            "status": "converted", "source": "synthetic",
+            "occurred_at": assignment["assigned_at"],
+        }).status_code == 200
+        assert client.post(f"{base}/exposures", headers=_auth("owner"), json={
+            "assignment_id": assignment["id"], "exposure_id": "synthetic-report-view",
+            "occurred_at": assignment["assigned_at"],
+        }).status_code == 200
+        response = client.post(analyses, headers=_auth("owner"), json={"data_source": "SYNTHETIC"})
+        assert response.status_code == 201, response.text
+        run = response.json()["data"]
+        assert run["run_number"] == 1 and run["data_source"] == "SYNTHETIC"
+        assert run["result"]["configuration_hash"] == created["configuration_hash"]
+        assert run["result"]["report_version"] == run["report_version"]
+        assert run["result"]["data_source"] == "SYNTHETIC"
+        arms = run["result"]["arms"]
+        assert sum(arm["assigned"] for arm in arms.values()) == 1
+        assert sum(arm["conversions"] for arm in arms.values()) == 1
+        assert sum(arm["exposed"] for arm in arms.values()) == 1
+        assert client.get(f"{analyses}/{run['id']}", headers=_auth("member")).json()["data"] == run
+        assert client.post(analyses, headers=_auth("member"),
+                           json={"data_source": "SYNTHETIC"}).status_code == 403
+        assert client.get(analyses.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("other")).status_code == 404
+        assert client.get(f"{analyses}/{uuid4()}", headers=_auth("owner")).status_code == 404
+    restarted = create_engine(url)
+    try:
+        with TestClient(_app(restarted)) as client:
+            history = client.get(analyses, headers=_auth("member"))
+            assert history.status_code == 200 and history.json()["data"] == [run]
+            second = client.post(analyses, headers=_auth("owner"),
+                                 json={"data_source": "OBSERVED"})
+            assert second.status_code == 201 and second.json()["data"]["run_number"] == 2
+            assert second.json()["data"]["result"]["data_source"] == "OBSERVED"
+        with Session(restarted) as session:
+            assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2
+            assert session.scalar(select(func.count()).select_from(AuditEvent).where(
+                AuditEvent.action == "analysis.created")) == 2
+    finally:
+        restarted.dispose()
+
+
+def test_concurrent_analysis_runs_allocate_unique_numbers(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import AnalysisRun
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+    analyses = f"{revisions}/{revision_id}/analyses"
+
+    def create():
+        with TestClient(_app(engine)) as client:
+            response = client.post(analyses, headers=_auth("owner"),
+                                   json={"data_source": "SYNTHETIC"})
+            assert response.status_code == 201, response.text
+            return response.json()["data"]["run_number"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert set(pool.map(lambda _index: create(), range(2))) == {1, 2}
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2

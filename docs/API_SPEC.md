@@ -15,6 +15,9 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/assignments` | workspace owner | 200 and persisted assignment |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/events` | workspace owner | 200 and persisted outcome event |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/exposures` | workspace owner | 200 and persisted exposure |
+| POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses` | workspace owner | 201 and immutable analysis run |
+| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses` | workspace owner or member | 200 and run history |
+| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses/{run_id}` | workspace owner or member | 200 and one run |
 
 POST accepts `{"experiment_key": "opaque-key"}`. The key must be a nonblank
 string of at most 128 characters; unknown fields are rejected. Records have
@@ -69,6 +72,20 @@ database holds a revision read lock and assignment write lock through the
 insert to serialize closure and conflicting outcomes. Event and exposure rows
 are append-only; no raw participant ID is stored in their payloads.
 
+Analysis creation requires `{"data_source": "SYNTHETIC"}` or
+`{"data_source": "OBSERVED"}` with no implicit default. This label is
+**declared by the workspace owner**; the API does not independently establish
+the real-world origin of submitted observations. A draft revision cannot be
+analyzed (409). Creation locks the revision, reconstructs stored assignments,
+events and exposures, verifies the configuration hash, calls the statistical
+core, and saves an immutable versioned report and audit event in one
+transaction. Run numbers increase within a revision. The report carries the
+declared source, `report_version`, `configuration_hash`, analysis time, validity
+issues and statistical results. Read routes return stable historical reports
+in run order, including after restart. Owners create runs; members may read;
+unknown or foreign IDs return 404. An `INVALID` or `PROVISIONAL` result stays
+visible and must not be described as an actionable conclusion.
+
 Every `/v1/` request requires a bearer JWT signed with RS256. Verification
 requires the configured issuer, audience, expiration, and subject. Deployment
 must set `DATABASE_URL` (PostgreSQL with Psycopg 3),
@@ -86,6 +103,5 @@ migrating and seeding the intended database. The JWKS endpoint
 must be operated or trusted by the deployment owner. Put the API behind a
 gateway with request-size and rate limits until these controls are built in.
 
-Analysis, reports, history, user provisioning, and a frontend HTTP flow remain
-M2 work. Ingestion and assignment APIs do not yet establish an end-to-end
-statistical report workflow.
+User provisioning and a frontend HTTP flow remain later work. Public exposure
+requires gateway rate/request-size limits and a reviewed deployment plan.
