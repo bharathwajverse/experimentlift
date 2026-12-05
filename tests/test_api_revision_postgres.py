@@ -347,3 +347,33 @@ def test_concurrent_ingestion_replay_is_single_row(seeded_database, kind):
     assert first == second
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(Event if kind == "events" else Exposure)) == 1
+
+
+def test_concurrent_conflicting_outcomes_have_one_winner(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Event
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision_id = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]["id"]
+        assert client.post(f"{revisions}/{revision_id}/activate", headers=_auth("owner")).status_code == 200
+        assignment = client.post(f"{revisions}/{revision_id}/assignments", headers=_auth("owner"),
+                                 json={"participant_id": "synthetic-conflict-race"}).json()["data"]
+    path = f"{revisions}/{revision_id}/events"
+
+    def write(status):
+        body = {"assignment_id": assignment["id"], "idempotency_key": f"race-{status}",
+                "status": status, "source": "synthetic", "occurred_at": assignment["assigned_at"]}
+        with TestClient(_app(engine)) as client:
+            return client.post(path, headers=_auth("owner"), json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(write, ("converted", "not_converted")))
+    assert sorted(codes) == [200, 409]
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Event)) == 1
