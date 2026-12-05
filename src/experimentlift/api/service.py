@@ -28,6 +28,10 @@ class AssignmentConflict(Exception):
     """The participant cannot be assigned on this revision."""
 
 
+class IngestionConflict(Exception):
+    """An event or exposure conflicts with persisted evidence or lifecycle."""
+
+
 @dataclass(frozen=True)
 class ExperimentRecord:
     id: UUID
@@ -69,6 +73,46 @@ class AssignmentRecord:
     assigned_at: datetime
 
 
+@dataclass(frozen=True)
+class EventDraft:
+    assignment_id: UUID
+    idempotency_key: str
+    status: str
+    source: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventRecord:
+    id: UUID
+    workspace_id: UUID
+    experiment_id: UUID
+    revision_id: UUID
+    assignment_id: UUID
+    idempotency_key: str
+    status: str
+    source: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class ExposureDraft:
+    assignment_id: UUID
+    exposure_id: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class ExposureRecord:
+    id: UUID
+    workspace_id: UUID
+    experiment_id: UUID
+    revision_id: UUID
+    assignment_id: UUID
+    exposure_id: str
+    occurred_at: datetime
+
+
 class ExperimentRepository(Protocol):
     def membership_role(self, subject: str, workspace_id: UUID) -> str | None: ...
     def create_experiment(self, workspace_id: UUID, experiment_key: str) -> ExperimentRecord: ...
@@ -78,6 +122,10 @@ class ExperimentRepository(Protocol):
     def transition_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID, target_state: str) -> RevisionRecord | None: ...
     def assign_participant(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
                            participant_id: str, salt: bytes) -> AssignmentRecord | None: ...
+    def record_event(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                     draft: EventDraft) -> EventRecord | None: ...
+    def record_exposure(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
+                        draft: ExposureDraft) -> ExposureRecord | None: ...
 
 
 class ExperimentService:
@@ -134,6 +182,24 @@ class ExperimentService:
         record = self.repository.assign_participant(
             workspace_id, experiment_id, revision_id, participant_id, salt,
         )
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def record_event(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                     revision_id: UUID, draft: EventDraft) -> EventRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.record_event(workspace_id, experiment_id, revision_id, draft)
+        if record is None:
+            raise ResourceNotFound
+        return record
+
+    def record_exposure(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                        revision_id: UUID, draft: ExposureDraft) -> ExposureRecord:
+        if self._role(subject, workspace_id) != "owner":
+            raise PermissionDenied
+        record = self.repository.record_exposure(workspace_id, experiment_id, revision_id, draft)
         if record is None:
             raise ResourceNotFound
         return record

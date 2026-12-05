@@ -13,6 +13,8 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/activate` | workspace owner | 200 and active revision |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/close` | workspace owner | 200 and closed revision |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/assignments` | workspace owner | 200 and persisted assignment |
+| POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/events` | workspace owner | 200 and persisted outcome event |
+| POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/exposures` | workspace owner | 200 and persisted exposure |
 
 POST accepts `{"experiment_key": "opaque-key"}`. The key must be a nonblank
 string of at most 128 characters; unknown fields are rejected. Records have
@@ -52,6 +54,21 @@ unknown IDs return 404. The endpoint is limited to workspace owners until a
 separate rollout principal and permission model are implemented. The API does
 not log the assignment salt or participant identifier.
 
+Event ingestion accepts an assignment UUID, nonblank `idempotency_key` (up to
+256 characters), `status` (`converted` or `not_converted`), nonblank `source`
+(up to 128 characters), and timezone-aware `occurred_at`. Exposure ingestion
+accepts an assignment UUID, nonblank `exposure_id` (up to 256 characters), and
+timezone-aware `occurred_at`. Text identifiers reject NUL. Both require a
+workspace-scoped assignment on the requested revision. New observations
+require an active revision and a timestamp from assignment time through the
+revision end and no later than the database clock. Identical replays recover
+the original row even after closure. A reused key or exposure ID with changed
+payload, contradictory terminal outcome, or new write to a closed revision
+returns 409. Unknown or foreign assignment/revision IDs return 404. The
+database holds a revision read lock and assignment write lock through the
+insert to serialize closure and conflicting outcomes. Event and exposure rows
+are append-only; no raw participant ID is stored in their payloads.
+
 Every `/v1/` request requires a bearer JWT signed with RS256. Verification
 requires the configured issuer, audience, expiration, and subject. Deployment
 must set `DATABASE_URL` (PostgreSQL with Psycopg 3),
@@ -69,6 +86,6 @@ migrating and seeding the intended database. The JWKS endpoint
 must be operated or trusted by the deployment owner. Put the API behind a
 gateway with request-size and rate limits until these controls are built in.
 
-Event ingestion, analysis, reports, history, user provisioning, and a frontend
-HTTP flow remain M2 work. Assignment and revision lifecycle are not evidence
-that those later flows exist.
+Analysis, reports, history, user provisioning, and a frontend HTTP flow remain
+M2 work. Ingestion and assignment APIs do not yet establish an end-to-end
+statistical report workflow.
