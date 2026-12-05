@@ -1,6 +1,22 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PostgreSQL foundation PASS; M2 not started
+## Current phase: M0 PASS; M1 PostgreSQL foundation PASS; M2 in progress
+
+The first M2 API slice is in PR #7, branch `feat/m2-api-foundation`, commit
+`bfa87442c00fa1a43ce7eb34a8820583df94a8a3`. It implements OIDC JWT
+verification, workspace owner experiment creation, member read access,
+PostgreSQL persistence and membership locking. PR Actions run `47484482164`
+completed successfully in all five jobs: PostgreSQL 16 integration and the
+Python 3.11–3.14 wheel matrix. The PostgreSQL job ran 14 integration tests
+(including both new API tests), one migration test, and 80 non-DB regressions.
+The local environment ran 80 tests with 14 PostgreSQL skips; local PostgreSQL
+evidence remains unavailable. Independent review identified a missing
+isolated-wheel test dependency and membership revocation race; both were fixed
+before the green run. This slice is not the full M2 milestone: revision
+lifecycle, durable assignment and ingestion, analysis/report endpoints, and
+full E2E remain open in issue #6. Merge and post-merge CI are still pending.
+
+## Earlier M1 status and historical audit
 
 M0 merged at `3226b7eef9cf3b21007462fd24cc8c5130d43080` with
 post-merge CI run `44876504981` passing Python 3.11–3.14.
