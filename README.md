@@ -1,24 +1,12 @@
 # ExperimentLift
 
-Evidence-first marketing experimentation. The runnable Phase 0–2 slice uses
-local synthetic data for a fixed-horizon two-arm email-conversion experiment.
-The repository also contains an M1 PostgreSQL 16 persistence foundation; no
-application API or authenticated service is implemented.
+[![CI](https://github.com/bharathwajverse/experimentlift/actions/workflows/ci.yml/badge.svg)](https://github.com/bharathwajverse/experimentlift/actions/workflows/ci.yml)
 
-It does **not** send email, connect to marketing platforms, retain customer
-data, call an AI provider, expose an API, provide authentication, or make
-business claims from synthetic output.
+ExperimentLift is an evidence-first toolkit for **fixed-horizon, two-arm marketing experiments**. Today it provides a reproducible synthetic demo, deterministic assignment, guarded conversion analysis, and a PostgreSQL persistence foundation. It is an early research build, not a hosted marketing platform.
 
-M1 provides a PostgreSQL schema, frozen initial migration and transaction
-helpers, merged via PR #3. Its migration and integration tests passed against
-an ephemeral PostgreSQL 16 service in post-merge CI; see
-`docs/VERIFICATION_MATRIX.md` for exact run evidence. Run migration tests
-only with an explicitly disposable PostgreSQL 16 database:
-`alembic downgrade base` destroys M1 data.
+## Run the synthetic demo
 
-## Install and run
-
-Requires Python 3.11+ (the local environment uses 3.11.9).
+Requires Python 3.11 or newer. On Windows PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -27,19 +15,22 @@ python -m venv .venv
 .\.venv\Scripts\python -m experimentlift.cli run --scenario ab_known_effect --format markdown
 ```
 
-The CLI has a fixed seed and its output is explicitly synthetic. Read
-`docs/STATISTICAL_DESIGN.md` before interpreting a result.
+The fixed-seed demo reports `COMPLETE`, `VALID`, and a `win` verdict with a 3.06% absolute conversion difference. **This is synthetic data, not evidence of a real campaign result.** JSON output is available with `--format json`. Read the [statistical design](docs/STATISTICAL_DESIGN.md) before interpreting any result.
 
-## Current scope
+## What exists today
 
-Implemented: typed frozen configuration, persisted-in-process deterministic
-assignment, separately modelled events, idempotency-key deduplication, SRM and
-missing-outcome gates, score/Fisher testing, Newcombe confidence intervals,
-seeded simulation checks, reports, tests.
+| Capability | Current implementation | Evidence |
+| --- | --- | --- |
+| Experiment core | Frozen typed configuration, revision-bound deterministic assignment, event deduplication, fixed-horizon intention-to-treat analysis | [Verification matrix](docs/VERIFICATION_MATRIX.md), [tests](tests) |
+| Validity checks | Sample-ratio mismatch and missing-outcome gates, score or Fisher test, Newcombe confidence interval, seeded simulation checks | [Statistical design](docs/STATISTICAL_DESIGN.md), [test strategy](docs/TEST_STRATEGY.md) |
+| Persistence foundation | PostgreSQL 16 schema, frozen initial migration, assignment and event transaction helpers | [M1 evidence](docs/PROGRESS.md), [database schema](docs/DATABASE_SCHEMA.md) |
 
-M1 adds 12 workspace-scoped persistence tables, integrity guards and
-idempotent assignment/event helpers. Planned after M1 acceptance: FastAPI,
-workspace authorization, AI creative review, frontend, email-provider
-integrations, and deployment.
+The CLI uses local synthetic data and in-process assignment state. The PostgreSQL helpers are a separate M1 foundation; the CLI does not yet run through a service or database. The M1 migration and integration tests passed against a disposable PostgreSQL 16 service in CI. A local run without that service reports 65 passed and 13 PostgreSQL tests skipped; it does not verify the database paths locally. Run migration tests only against an explicitly disposable database: `alembic downgrade base` destroys M1 data.
 
-See `docs/PROGRESS.md` for the authoritative status.
+## Project status
+
+M0 and M1 are complete. [M2](docs/MASTER_ROADMAP.md) will add a durable API with authentication and workspace authorization. There is **no HTTP API, frontend, AI provider, email integration, production deployment, or real customer data processing** today. See [progress](docs/PROGRESS.md), the [verification matrix](docs/VERIFICATION_MATRIX.md), and [known issues](docs/KNOWN_ISSUES.md) for demonstrated results and open gates.
+
+To help improve the project, read [Contributing](CONTRIBUTING.md) and propose a focused, tested change.
+
+The repository is public but does not yet declare a software license; see [KI-021](docs/KNOWN_ISSUES.md). Public visibility alone does not grant reuse rights.
