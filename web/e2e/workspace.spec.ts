@@ -43,6 +43,22 @@ test("members can review but cannot see write controls", async ({ page, context 
   expect(accessibility.violations).toEqual([]);
 });
 
+test("keyboard users can open a workspace and follow its experiment link", async ({ page, context }) => {
+  await signIn(context, "member");
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Workspace ID" }).focus();
+  await page.keyboard.type(workspace);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("link", { name: "seeded-study" })).toBeVisible();
+  await page.getByRole("link", { name: "seeded-study" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "seeded-study" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+});
+
 test("foreign workspace and missing session are denied", async ({ page, context }) => {
   await signIn(context, "member");
   await page.goto("/workspaces/33333333-3333-4333-8333-333333333333/experiments");
