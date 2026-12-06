@@ -17,6 +17,11 @@ whose issuer, audience, subject and RS256 signature match FastAPI's configured
 in PostgreSQL. No issuer or production user provisioning is configured here,
 so live sign-in remains unverified. Auth.js v5 is pinned to a beta release.
 
+For this pinned beta, set `NEXTAUTH_URL` and `NEXTAUTH_URL_INTERNAL` to the
+same fixed origin as `AUTH_URL` and `EXPERIMENTLIFT_APP_ORIGIN`. Its React
+compatibility layer still reads the older names and otherwise falls back to
+localhost; mixed origins prevent the CSRF cookie from following sign-in.
+
 The OIDC access token is stored only in Auth.js's encrypted HttpOnly session
 cookie. `/api/auth/session` returns name/email only. Server routes check the
 session expiry, enforce same-Origin writes, validate IDs and bounded JSON, then

@@ -38,6 +38,8 @@ jobs:
       EXPERIMENTLIFT_APP_ORIGIN: http://127.0.0.1:3000
       AUTH_SECRET: disposable-ci-session-secret-with-32-bytes-minimum
       AUTH_URL: http://127.0.0.1:3000
+      NEXTAUTH_URL: http://127.0.0.1:3000
+      NEXTAUTH_URL_INTERNAL: http://127.0.0.1:3000
       # Non-routable fixture settings enable the configured-session home view.
       # Tests mint an encrypted session; no OIDC exchange or real identity is claimed.
       EXPERIMENTLIFT_OIDC_ISSUER: https://identity.example.invalid

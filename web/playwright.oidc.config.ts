@@ -11,6 +11,9 @@ const environment = {
   EXPERIMENTLIFT_APP_ORIGIN: "http://127.0.0.1:3000",
   EXPERIMENTLIFT_API_URL: "http://127.0.0.1:8000",
   AUTH_URL: "http://127.0.0.1:3000",
+  // Auth.js v5 beta's React compatibility layer still reads NEXTAUTH_URL.
+  NEXTAUTH_URL: "http://127.0.0.1:3000",
+  NEXTAUTH_URL_INTERNAL: "http://127.0.0.1:3000",
   NODE_EXTRA_CA_CERTS: certificate,
   SSL_CERT_FILE: certificate,
   M4_TEST_OIDC_ISSUER: issuer,
