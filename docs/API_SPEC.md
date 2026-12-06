@@ -10,7 +10,7 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 | GET | `/v1/workspaces/{workspace_id}/experiments?limit=20&cursor={uuid}` | workspace owner or member | 200 and ordered page with `pagination.next_cursor` |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}` | workspace owner or member | 200 and experiment record |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions` | workspace owner | 201 and draft revision |
-| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions` | workspace owner or member | 200 and revisions ordered by number |
+| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions?limit=20&cursor={number}` | workspace owner or member | 200 and numbered page with `pagination.next_cursor` |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}` | workspace owner or member | 200 and revision record |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/activate` | workspace owner | 200 and active revision |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/close` | workspace owner | 200 and closed revision |
@@ -35,9 +35,10 @@ Experiment listing accepts `limit` from 1 through 100 (default 20) and an
 optional UUID cursor from the previous page. Rows are ordered by `created_at`
 then `id`; a page includes at most `limit` records and returns the last item ID
 as `pagination.next_cursor` only when more rows exist. An unknown or foreign
-cursor returns 404; invalid limit or UUID returns 422. Revision listing returns
-all revisions for a visible experiment in ascending revision-number order, or
-an empty list if it has none. It returns 404 for unknown or foreign experiments.
+cursor returns 404; invalid limit or UUID returns 422. Revision listing uses
+the same 1–100 limit (default 20), with a positive revision-number cursor and
+ascending number order; it returns an empty page if the experiment has no
+revisions. It returns 404 for unknown or foreign experiments.
 Both list routes require workspace membership; no bearer returns 401.
 
 Revision creation accepts `allocation` with exactly `control` and `treatment`

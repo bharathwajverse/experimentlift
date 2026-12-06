@@ -47,9 +47,13 @@ class Repository:
         next_cursor = items[-1].id if start + limit < len(self.experiments) else None
         return items, next_cursor
 
-    def list_revisions(self, workspace_id, experiment_id):
+    def list_revisions(self, workspace_id, experiment_id, limit, cursor):
         self.calls += 1
-        return self.revisions if workspace_id == self.workspace_id and experiment_id == self.experiment_id else None
+        if workspace_id != self.workspace_id or experiment_id != self.experiment_id:
+            return None
+        rows = [row for row in self.revisions if cursor is None or row.number > cursor]
+        page = rows[:limit]
+        return page, page[-1].number if len(rows) > limit else None
 
 
 def _client():
@@ -82,9 +86,15 @@ def test_revision_listing_is_ordered_scoped_and_denies_unauthenticated():
     path = f"/v1/workspaces/{repo.workspace_id}/experiments/{repo.experiment_id}/revisions"
     assert client.get(path).status_code == 401
     assert repo.calls == 0
-    response = client.get(path, headers=_auth("member"))
+    response = client.get(path, params={"limit": 1}, headers=_auth("member"))
     assert response.status_code == 200, response.text
-    assert [revision["number"] for revision in response.json()["data"]] == [1, 2]
+    assert [revision["number"] for revision in response.json()["data"]] == [1]
+    assert response.json()["pagination"]["next_cursor"] == 1
+    next_page = client.get(path, params={"limit": 1, "cursor": 1}, headers=_auth("member"))
+    assert [revision["number"] for revision in next_page.json()["data"]] == [2]
+    assert next_page.json()["pagination"]["next_cursor"] is None
+    for limit in (0, 101):
+        assert client.get(path, params={"limit": limit}, headers=_auth("member")).status_code == 422
     assert client.get(path.replace(str(repo.experiment_id), str(uuid4())),
                       headers=_auth("owner")).status_code == 404
     assert client.get(path.replace(str(repo.workspace_id), str(uuid4())),

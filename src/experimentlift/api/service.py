@@ -137,8 +137,8 @@ class ExperimentRepository(Protocol):
     def get_experiment(self, workspace_id: UUID, experiment_id: UUID) -> ExperimentRecord | None: ...
     def list_experiments(self, workspace_id: UUID, limit: int,
                          cursor: UUID | None) -> tuple[list[ExperimentRecord], UUID | None] | None: ...
-    def list_revisions(self, workspace_id: UUID,
-                       experiment_id: UUID) -> list[RevisionRecord] | None: ...
+    def list_revisions(self, workspace_id: UUID, experiment_id: UUID, limit: int,
+                       cursor: int | None) -> tuple[list[RevisionRecord], int | None] | None: ...
     def create_revision(self, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord | None: ...
     def get_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID) -> RevisionRecord | None: ...
     def transition_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID, target_state: str) -> RevisionRecord | None: ...
@@ -186,13 +186,13 @@ class ExperimentService:
             raise ResourceNotFound
         return page
 
-    def list_revisions(self, subject: str, workspace_id: UUID,
-                       experiment_id: UUID) -> list[RevisionRecord]:
+    def list_revisions(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+                       limit: int, cursor: int | None) -> tuple[list[RevisionRecord], int | None]:
         self._role(subject, workspace_id)
-        records = self.repository.list_revisions(workspace_id, experiment_id)
-        if records is None:
+        page = self.repository.list_revisions(workspace_id, experiment_id, limit, cursor)
+        if page is None:
             raise ResourceNotFound
-        return records
+        return page
 
     def create_revision(self, subject: str, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord:
         if self._role(subject, workspace_id) != "owner":

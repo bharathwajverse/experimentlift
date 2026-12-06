@@ -124,15 +124,21 @@ class SqlExperimentRepository:
         next_cursor = page[-1].id if len(rows) > limit else None
         return [_record(row) for row in page], next_cursor
 
-    def list_revisions(self, workspace_id: UUID,
-                       experiment_id: UUID) -> list[RevisionRecord] | None:
+    def list_revisions(self, workspace_id: UUID, experiment_id: UUID, limit: int,
+                       cursor: int | None) -> tuple[list[RevisionRecord], int | None] | None:
         if self.get_experiment(workspace_id, experiment_id) is None:
             return None
-        rows = self.session.scalars(select(ExperimentRevision).where(
+        statement = select(ExperimentRevision).where(
             ExperimentRevision.workspace_id == workspace_id,
             ExperimentRevision.experiment_id == experiment_id,
-        ).order_by(ExperimentRevision.number)).all()
-        return [_revision_record(row) for row in rows]
+        )
+        if cursor is not None:
+            statement = statement.where(ExperimentRevision.number > cursor)
+        rows = self.session.scalars(statement.order_by(
+            ExperimentRevision.number).limit(limit + 1)).all()
+        page = rows[:limit]
+        next_cursor = page[-1].number if len(rows) > limit else None
+        return [_revision_record(row) for row in page], next_cursor
 
     def _locked_experiment(self, workspace_id: UUID, experiment_id: UUID) -> Experiment | None:
         return self.session.scalar(

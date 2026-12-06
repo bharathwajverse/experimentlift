@@ -151,10 +151,15 @@ def test_m4_lists_are_scoped_paged_and_survive_restart(seeded_database):
             assert [row["id"] for row in listed] == [str(row.id) for row in ordered]
         revisions = f"{path}/{ids[0]}/revisions"
         assert client.get(revisions, headers=_auth("member")).json()["data"] == []
-        for _ in range(2):
+        for _ in range(3):
             assert client.post(revisions, headers=_auth("owner"), json=_body()).status_code == 201
-        assert [row["number"] for row in client.get(
-            revisions, headers=_auth("member")).json()["data"]] == [1, 2]
+        first_revisions = client.get(revisions, params={"limit": 2}, headers=_auth("member"))
+        assert [row["number"] for row in first_revisions.json()["data"]] == [1, 2]
+        assert first_revisions.json()["pagination"]["next_cursor"] == 2
+        second_revisions = client.get(revisions, params={"limit": 2, "cursor": 2},
+                                      headers=_auth("member"))
+        assert [row["number"] for row in second_revisions.json()["data"]] == [3]
+        assert second_revisions.json()["pagination"]["next_cursor"] is None
         assert client.get(revisions.replace(ids[0], ids[1]),
                           headers=_auth("member")).json()["data"] == []
         assert client.get(revisions.replace(str(workspace_id), str(other_workspace)),
@@ -165,7 +170,7 @@ def test_m4_lists_are_scoped_paged_and_survive_restart(seeded_database):
             assert [row["id"] for row in client.get(path, headers=_auth("member")).json()["data"]] == [
                 row["id"] for row in listed]
             assert [row["number"] for row in client.get(
-                revisions, headers=_auth("member")).json()["data"]] == [1, 2]
+                revisions, headers=_auth("member")).json()["data"]] == [1, 2, 3]
     finally:
         restarted.dispose()
 

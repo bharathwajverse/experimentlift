@@ -235,12 +235,15 @@ def create_app(
     revision_path = "/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
 
     @app.get(revision_path)
-    def list_revisions(workspace_id: UUID, experiment_id: UUID, request: Request):
+    def list_revisions(workspace_id: UUID, experiment_id: UUID, request: Request,
+                       limit: int = Query(default=20, ge=1, le=100),
+                       cursor: int | None = Query(default=None, ge=1)):
         with repository_factory() as repository:
-            records = ExperimentService(repository).list_revisions(
-                request.state.subject, workspace_id, experiment_id,
+            records, next_cursor = ExperimentService(repository).list_revisions(
+                request.state.subject, workspace_id, experiment_id, limit, cursor,
             )
-        return {"success": True, "data": records, "error": None}
+        return {"success": True, "data": records, "error": None,
+                "pagination": {"next_cursor": next_cursor}}
 
     @app.post(revision_path, status_code=201)
     def create_revision(workspace_id: UUID, experiment_id: UUID, body: CreateRevision, request: Request):
