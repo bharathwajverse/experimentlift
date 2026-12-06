@@ -19,7 +19,7 @@ No assignment salt or participant profile is stored.
 | `exposures` | Separate exposure ID and timestamp, composite FK to assignment |
 | `events` | Conversion status only (`converted` or `not_converted`); workspace-unique idempotency key, explicit event source, composite FK to assignment |
 | `metrics` | Unique named definition per revision |
-| `analysis_runs` | Unique run number per revision; versioned JSON report and required `SYNTHETIC`/`OBSERVED` provenance; append-only trigger |
+| `analysis_runs` | Unique run number per revision; versioned JSON report, canonical SHA-256 `report_hash`, and required `SYNTHETIC`/`OBSERVED` provenance; append-only trigger |
 | `audit_events` | Experiment-owned history; append-only trigger, no secrets in detail |
 
 `ai_generations` is deferred. Activation requires both arms and allocations

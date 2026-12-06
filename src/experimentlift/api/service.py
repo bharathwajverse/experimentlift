@@ -127,6 +127,7 @@ class AnalysisRunRecord:
     report_version: str
     data_source: str
     result: dict
+    report_hash: str
     created_at: datetime
 
 

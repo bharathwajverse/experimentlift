@@ -82,7 +82,10 @@ core, and saves an immutable versioned report and audit event in one
 transaction. Run numbers increase within a revision. The report carries the
 declared source, `report_version`, `configuration_hash`, analysis time, validity
 issues and statistical results. Read routes return stable historical reports
-in run order, including after restart. Owners create runs; members may read;
+in run order, including after restart. Each run includes a `report_hash`, the
+lowercase SHA-256 of its canonical JSON `result` (sorted keys, compact separators,
+ASCII escapes, no NaN). Reads verify this digest against the stored result.
+Owners create runs; members may read;
 unknown or foreign IDs return 404. An `INVALID` or `PROVISIONAL` result stays
 visible and must not be described as an actionable conclusion.
 
