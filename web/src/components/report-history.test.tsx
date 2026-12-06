@@ -80,3 +80,15 @@ it("does not let a late generated run overwrite a newer manual selection", async
   await act(async () => { resolveGenerated(response(envelope({ ...referenceRun, run_number: 2 }))); await generated; });
   expect(screen.queryByRole("heading", { name: "EvidenceGuard / Run 2" })).toBeNull();
 });
+it("ignores pagination from an older history snapshot after generating a run", async () => {
+  let resolvePage!: (value: Response) => void;
+  const oldPage = new Promise<Response>((resolve) => { resolvePage = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => init?.method === "POST"
+    ? response(envelope({ ...referenceRun, run_number: 21 })) : input.includes("?cursor=") ? oldPage : response(page([referenceRun], 20))));
+  render(<ReportHistory {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Load more reports" }));
+  fireEvent.click(screen.getByRole("button", { name: "Compute new report" }));
+  expect(await screen.findByRole("heading", { name: "EvidenceGuard / Run 21" })).toBeTruthy();
+  await act(async () => { resolvePage(response(page([]))); await oldPage; });
+  expect(screen.getByRole("button", { name: "Load more reports" })).toBeTruthy();
+});

@@ -16,9 +16,10 @@ export function ReportHistory({ base, revisionId, canWrite }: { base: string; re
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const selection = useRef(0);
+  const listEpoch = useRef(0);
   const endpoint = `${base}/revisions/${revisionId}/analyses`;
   useEffect(() => {
-    const request = ++sequence.current; selection.current += 1;
+    const request = ++sequence.current; selection.current += 1; listEpoch.current += 1;
     setRuns([]); setSelected(null); setCursor(null); setLoading(true); setError(""); setCreating(false); setLoadingMore(false);
     void api(endpoint, analysisPage).then((page) => {
       if (request !== sequence.current) return;
@@ -40,18 +41,19 @@ export function ReportHistory({ base, revisionId, canWrite }: { base: string; re
     } catch (cause) { if (request === selection.current && revision === sequence.current) setError(message(cause)); }
   }
   async function more() {
-    if (cursor === null || loadingMore) return;
-    const revision = sequence.current; setLoadingMore(true); setError("");
+    if (cursor === null || loadingMore || creating) return;
+    const revision = sequence.current; const epoch = listEpoch.current; setLoadingMore(true); setError("");
     try { const page = await api(`${endpoint}?cursor=${cursor}`, analysisPage);
-      if (revision !== sequence.current) return;
+      if (revision !== sequence.current || epoch !== listEpoch.current) return;
       setRuns((current) => [...current, ...page.data.filter((run) => !current.some((existing) => existing.id === run.id))]);
       setCursor(page.pagination.next_cursor);
-    } catch (cause) { if (revision === sequence.current) setError(message(cause)); }
-    finally { if (revision === sequence.current) setLoadingMore(false); }
+    } catch (cause) { if (revision === sequence.current && epoch === listEpoch.current) setError(message(cause)); }
+    finally { if (revision === sequence.current && epoch === listEpoch.current) setLoadingMore(false); }
   }
   async function generate() {
     if (creating) return;
     const revision = sequence.current; const selectedRequest = ++selection.current;
+    listEpoch.current += 1; setLoadingMore(false);
     setCreating(true); setError(""); setSelected(null);
     try { const response = await api(endpoint, analysisEnvelope, { method: "POST", body: { data_source: source } });
       if (revision !== sequence.current) return;
@@ -69,7 +71,7 @@ export function ReportHistory({ base, revisionId, canWrite }: { base: string; re
     {error && <p role="alert" className="form-error">{error}</p>}
     {!loading && runs.length === 0 && !error && <p>No analysis runs yet. An owner can compute a report from stored evidence.</p>}
     <ul className="run-list">{runs.map((run) => <li key={run.id}><button aria-pressed={selected?.id === run.id} onClick={() => void choose(run.id)}>View run {run.run_number}</button><span>{run.data_source} · {run.result.status} · {run.created_at}</span></li>)}</ul>
-    {cursor !== null && <button disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Loading more runs…" : "Load more reports"}</button>}
+    {cursor !== null && <button disabled={loadingMore || creating} onClick={() => void more()}>{loadingMore ? "Loading more runs…" : "Load more reports"}</button>}
     {selected && <EvidenceReport run={selected} />}
   </section>;
 }
