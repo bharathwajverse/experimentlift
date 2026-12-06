@@ -12,6 +12,38 @@ const revision = (number: number) => ({ id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(nu
   configuration: {}, configuration_hash: "a".repeat(64), created_at: "2026-12-06T00:00:00Z" });
 
 describe("revision history", () => {
+  it("creates a draft and activates it only through explicit owner actions", async () => {
+    let created = false;
+    let activated = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      const item = { ...revision(1), state: activated ? "active" : "draft" };
+      if (init?.method === "POST") {
+        if (input.endsWith("/activate")) activated = true;
+        else {
+          expect(JSON.parse(init.body as string).allocation).toEqual({ control: .5, treatment: .5 });
+          created = true;
+        }
+        return new Response(JSON.stringify({ success: true, data: item, error: null }));
+      }
+      return new Response(JSON.stringify(input.endsWith("/membership")
+        ? { success: true, data: { workspace_id: workspace, role: "owner" }, error: null }
+        : input.endsWith("/revisions") ? { success: true, data: created ? [item] : [], error: null, pagination: { next_cursor: null } }
+        : { success: true, data: record, error: null }));
+    }));
+    render(<ExperimentDetail workspaceId={workspace} experimentId={experiment} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Create draft/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Activate revision/ }));
+    expect(await screen.findByRole("heading", { name: "active" })).toBeTruthy();
+    expect(activated).toBe(true);
+  });
+
+  it("announces a missing session and does not retain write controls", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: false, data: null,
+      error: { code: "unauthorized", message: "Sign in" } }), { status: 401 })));
+    render(<ExperimentDetail workspaceId={workspace} experimentId={experiment} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("session has ended");
+    expect(screen.queryByRole("button", { name: /Create draft/ })).toBeNull();
+  });
   it("can reach a draft after the first 20 revisions", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: string) => new Response(JSON.stringify(
       input.endsWith("/membership") ? { success: true, data: { workspace_id: workspace, role: "owner" }, error: null }

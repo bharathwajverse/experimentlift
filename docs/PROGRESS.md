@@ -9,10 +9,11 @@ production build and nine PostgreSQL-backed Playwright tests at three widths,
 including member read-only controls and automated accessibility. Review fixes
 cover bounded mutation bodies, strong session secrets and reachable paged
 revision history. Web coverage measurement, final review/manual keyboard
-checks, merge and post-merge CI remain gates. Initial unit coverage measured
-only 67.64% statements/72.78% lines on imported modules, below the required
-80%. Including all web source gives 50.92% statements and 51.8% lines;
-route handlers, session callbacks and write interactions need direct tests.
+checks, merge and post-merge CI remain gates. Expanded direct route, session
+privacy, workspace navigation and owner draft/activation tests now give 25
+passing web tests. Full-source coverage is 84.13% statements and 86.03% lines;
+CI enforces 80% for both. Branch coverage is 71.65% and functions 76.27%,
+reported separately rather than implied to meet 80%.
 Live OIDC sign-in is unverified
 because an identity provider is not configured.
 

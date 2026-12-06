@@ -59,7 +59,7 @@ jobs:
           npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
       - name: Verify web contracts and build
         run: |
-          npm run test --prefix web
+          npm run test:coverage --prefix web
           npm run typecheck --prefix web
           npm run build --prefix web
       - name: Prepare disposable PostgreSQL
