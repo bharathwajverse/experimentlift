@@ -52,12 +52,14 @@ class Repository:
             return None
         return self.runs.get(run_id)
 
-    def list_analyses(self, workspace_id, experiment_id, revision_id):
+    def list_analyses(self, workspace_id, experiment_id, revision_id, limit, cursor):
         if (workspace_id, experiment_id, revision_id) != (
             self.workspace_id, self.experiment_id, self.revision_id
         ):
             return None
-        return list(self.runs.values())
+        rows = [run for run in self.runs.values() if run.run_number > (cursor or 0)]
+        page = rows[:limit]
+        return page, page[-1].run_number if len(rows) > limit else None
 
 
 def _fixture():
@@ -98,3 +100,39 @@ def test_analysis_auth_scope_and_provenance_validation():
     assert client.post(foreign, headers=_auth("owner"), json={"data_source": "SYNTHETIC"}).status_code == 404
     assert client.get(foreign, headers=_auth("owner")).status_code == 404
     assert client.get(f"{base}/{uuid4()}", headers=_auth("owner")).status_code == 404
+
+
+def test_analysis_history_is_bounded_and_cursor_paged():
+    client, repo, base = _fixture()
+    for _ in range(3):
+        assert client.post(base, headers=_auth("owner"), json={"data_source": "SYNTHETIC"}).status_code == 201
+    first = client.get(base, params={"limit": 2}, headers=_auth("member"))
+    assert [run["run_number"] for run in first.json()["data"]] == [1, 2]
+    assert first.json()["pagination"]["next_cursor"] == 2
+    second = client.get(base, params={"limit": 2, "cursor": 2}, headers=_auth("member"))
+    assert [run["run_number"] for run in second.json()["data"]] == [3]
+    assert second.json()["pagination"]["next_cursor"] is None
+    for query in ({"limit": 0}, {"limit": 101}, {"cursor": 0}, {"cursor": -1}):
+        assert client.get(base, params=query, headers=_auth("member")).status_code == 422
+
+
+def test_sample_plan_is_member_readable_scoped_and_matches_reference():
+    client, repo, _ = _fixture()
+    path = f"/v1/workspaces/{repo.workspace_id}/sample-size-plans"
+    body = {"baseline_conversion": .10, "treatment_conversion": .13, "power": .80, "alpha": .05}
+    assert client.post(path, json=body).status_code == 401
+    for subject in ("owner", "member"):
+        response = client.post(path, headers=_auth(subject), json=body)
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["sample_size_per_arm"] == 1774 and data["total_sample_size"] == 3548
+        assert data["inputs"] == body
+        assert data["method"] == "two-sided-two-proportion-normal-approximation"
+        assert data["version"] == "1.0" and "planning" in data["caveat"].lower()
+    assert client.post(path.replace(str(repo.workspace_id), str(uuid4())), headers=_auth("owner"), json=body).status_code == 404
+    invalid = [{"treatment_conversion": .10}, {"alpha": 1e-30}, {"power": .1},
+               {"baseline_conversion": 0}, {"treatment_conversion": .10000000000001},
+               {"extra": 1}, {"power": "NaN"}, {"alpha": "Infinity"}, {"power": True},
+               {"baseline_conversion": .5, "treatment_conversion": .500002}]
+    for changes in invalid:
+        assert client.post(path, headers=_auth("member"), json={**body, **changes}).status_code == 422

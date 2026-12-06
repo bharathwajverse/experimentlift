@@ -2,6 +2,12 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS
 
+M5's first backend slice is in progress for issue #26: a membership-scoped
+sample-size planning endpoint and bounded analysis-history pagination. New HTTP
+tests failed first (missing planner and ignored page limit), then passed after
+implementation. Local full-suite and real PostgreSQL CI evidence are recorded
+with the slice PR; this is not M5 completion. Statistical formulas are unchanged.
+
 M4 meets the frontend foundation exit criteria. Independent closeout review
 found no remaining blocker against the roadmap's M4 scope. The disposable OIDC
 integration in PR #24 merged at `a1dfd6b`; exact-head run `47647775033` and

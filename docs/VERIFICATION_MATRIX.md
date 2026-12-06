@@ -1,5 +1,12 @@
 # Verification matrix
 
+M5 implementation starts with the following unverified backend gates.
+
+| ID | Requested behavior | Implementation | Verification/evidence | Actual result | Status | Limitation |
+|---|---|---|---|---|---|---|
+| M5-PLAN-01 | Scoped bounded sample-size planning using the existing statistical helper | Planned API input/output contract | Independent 1774-per-arm reference; validation, auth and PostgreSQL checks | Pending | NOT TESTED | Equal-allocation normal approximation; planning only |
+| M5-HIST-01 | Bounded immutable analysis history | Planned run-number keyset pagination | Page boundaries, hash preservation, restart and workspace denial | Pending | NOT TESTED | UI reporting is a later M5 slice |
+
 Updated: 2026-12-06 for M4 closeout after PR #24 post-merge verification. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
 
 Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS.** M4 API slice PR #21 code head `cea63c4` passed all five jobs in run `47614986756`; PostgreSQL 16 ran 134 tests with 94.03% package coverage. M4 web PR #22 and OIDC PR #24 are merged; PR #24 exact-head run `47647775033` and post-merge run `47648109429` each passed all six jobs. Independent review confirmed the roadmap exit criteria, including recorded visual findings. M3 PR #18 exact-head run `47613718944` and post-merge main run `47613913400` each passed all five jobs. Local PostgreSQL remains unavailable; local database skips are supporting evidence only, while real database results come from CI.
