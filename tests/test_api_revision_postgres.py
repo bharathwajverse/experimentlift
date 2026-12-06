@@ -127,6 +127,13 @@ def test_m4_lists_are_scoped_paged_and_survive_restart(seeded_database):
     url, engine, workspace_id, other_workspace = seeded_database
     path = f"/v1/workspaces/{workspace_id}/experiments"
     with TestClient(_app(engine)) as client:
+        membership = f"/v1/workspaces/{workspace_id}/membership"
+        assert client.get(membership).status_code == 401
+        assert client.get(membership, headers=_auth("owner")).json()["data"]["role"] == "owner"
+        assert client.get(membership, headers=_auth("member")).json()["data"]["role"] == "member"
+        assert client.get(membership, headers=_auth("other")).status_code == 404
+        assert client.get(membership.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("owner")).status_code == 404
         ids = []
         for key in ("first", "second", "third"):
             response = client.post(path, headers=_auth("owner"), json={"experiment_key": key})

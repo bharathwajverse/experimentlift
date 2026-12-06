@@ -207,6 +207,12 @@ def create_app(
     async def invalid(_request: Request, _exc: RequestValidationError):
         return _error(422, "validation_error", "Invalid request")
 
+    @app.get("/v1/workspaces/{workspace_id}/membership")
+    def membership(workspace_id: UUID, request: Request):
+        with repository_factory() as repository:
+            record = ExperimentService(repository).membership(request.state.subject, workspace_id)
+        return {"success": True, "data": record, "error": None}
+
     @app.post("/v1/workspaces/{workspace_id}/experiments", status_code=201)
     def create_experiment(workspace_id: UUID, body: CreateExperiment, request: Request):
         subject = request.state.subject

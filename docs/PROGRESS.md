@@ -2,12 +2,20 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS
 
-M4 is in progress (issue #20). Draft PR #21 adds authenticated, workspace-scoped
-experiment and revision list APIs with bounded pagination. Its code head
-`cea63c4` passed five CI jobs in run `47614986756`, including PostgreSQL 16:
-134 tests and 94.03% package coverage. Reviewer-found unbounded revision
-listing was fixed before this run. Merge/post-merge verification, secure
-frontend sessions, accessible UI and end-to-end flows remain M4 gates.
+M4 is in progress (issue #20). List API PR #21 merged at `408b493` and
+post-merge run `47615392293` passed all five jobs. Web PR #22 head `16e716e`
+passed all six jobs in run `47643663750`: 16 web unit tests, TypeScript,
+production build and nine PostgreSQL-backed Playwright tests at three widths,
+including member read-only controls and automated accessibility. Review fixes
+cover bounded mutation bodies, strong session secrets and reachable paged
+revision history. Web coverage measurement, final review/manual keyboard
+checks, merge and post-merge CI remain gates. Expanded direct route, session
+privacy, workspace navigation and owner draft/activation tests now give 25
+passing web tests. Full-source coverage is 84.13% statements and 86.03% lines;
+CI enforces 80% for both. Branch coverage is 71.65% and functions 76.27%,
+reported separately rather than implied to meet 80%.
+Live OIDC sign-in is unverified
+because an identity provider is not configured.
 
 M3 provider-neutral synthetic AI proposals merged in PR #18 at `429a1de`;
 issue #17 is closed. Its exact PR head passed all five jobs in CI run

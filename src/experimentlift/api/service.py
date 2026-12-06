@@ -166,6 +166,9 @@ class ExperimentService:
             raise ResourceNotFound
         return role
 
+    def membership(self, subject: str, workspace_id: UUID) -> dict:
+        return {"workspace_id": workspace_id, "role": self._role(subject, workspace_id)}
+
     def create(self, subject: str, workspace_id: UUID, experiment_key: str) -> ExperimentRecord:
         if self._role(subject, workspace_id) != "owner":
             raise PermissionDenied
