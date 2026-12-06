@@ -43,6 +43,13 @@ def test_provider_output_rejects_more_than_three_alternatives():
         GenerationOutput.model_validate({**output, "creatives": output["creatives"] * 4})
 
 
+def test_provider_output_requires_explicit_source():
+    output = asyncio.run(DemoProvider().generate(_brief())).model_dump()
+    output.pop("source")
+    with pytest.raises(ValidationError):
+        GenerationOutput.model_validate(output)
+
+
 def test_demo_accepts_maximum_valid_brief_without_oversized_output():
     brief = Brief(campaign_goal="G" * 500, audience="A" * 500,
                   constraints=["C" * 200] * 8)

@@ -27,6 +27,7 @@ class DemoProvider:
         goal = brief.campaign_goal[:180]
         audience = brief.audience[:180]
         return GenerationOutput(
+            source="SYNTHETIC",
             hypotheses=[Hypothesis(
                 statement=self.hypothesis_template.format(goal=goal, audience=audience),
                 outcome_metric="conversion rate",

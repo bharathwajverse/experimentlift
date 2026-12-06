@@ -306,6 +306,9 @@ def test_ai_stale_reservation_is_reclaimed_without_duplicate_proposals(seeded_da
     from sqlalchemy.orm import Session
 
     from experimentlift.ai.contracts import Brief
+    from experimentlift.ai.demo import DemoProvider
+    from experimentlift.ai.service import AiConflict
+    from experimentlift.db.ai_repository import SqlAiRepository
     from experimentlift.db.models import AiGeneration, AiGenerationRequest
     from experimentlift.report_digest import report_hash
 
@@ -336,6 +339,22 @@ def test_ai_stale_reservation_is_reclaimed_without_duplicate_proposals(seeded_da
             AiGenerationRequest.idempotency_key == request["idempotency_key"]))
         assert row.id != old_id and row.status == "complete"
         assert session.get(AiGeneration, proposal_id) is not None
+    import asyncio
+
+    old_output = asyncio.run(DemoProvider().generate(brief))
+    with Session(engine) as session:
+        with pytest.raises(AiConflict):
+            SqlAiRepository(session).complete(workspace_id, experiment_id, old_id,
+                "owner", brief, old_output, {"input_hash": report_hash(brief.model_dump(mode="json"))})
+        session.rollback()
+        SqlAiRepository(session).fail(old_id)
+    with Session(engine) as session:
+        row = session.scalar(select(AiGenerationRequest).where(
+            AiGenerationRequest.workspace_id == workspace_id,
+            AiGenerationRequest.idempotency_key == request["idempotency_key"]))
+        assert row.status == "complete"
+        assert session.scalar(select(AiGeneration).where(
+            AiGeneration.request_id == row.id)).id == proposal_id
 
 
 def test_concurrent_revision_numbers_and_single_active_revision(seeded_database):

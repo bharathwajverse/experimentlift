@@ -58,6 +58,6 @@ class CreativeAlternative(_Strict):
 
 class GenerationOutput(_Strict):
     schema_version: Literal["1.0"] = "1.0"
-    source: Literal["SYNTHETIC", "MODEL_GENERATED"] = "SYNTHETIC"
+    source: Literal["SYNTHETIC", "MODEL_GENERATED"]
     hypotheses: list[Hypothesis] = Field(min_length=1, max_length=3)
     creatives: list[CreativeAlternative] = Field(min_length=1, max_length=3)
