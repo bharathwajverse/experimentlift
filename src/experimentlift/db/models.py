@@ -200,6 +200,7 @@ class AnalysisRun(Base):
     report_version: Mapped[str] = mapped_column(String(32), nullable=False)
     data_source: Mapped[str] = mapped_column(String(32), nullable=False)
     result: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    report_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = timestamp()
     __table_args__ = (
         ForeignKeyConstraint(["workspace_id", "revision_id"], ["experiment_revisions.workspace_id", "experiment_revisions.id"], name="fk_analysis_revision"),
@@ -207,6 +208,7 @@ class AnalysisRun(Base):
         CheckConstraint("run_number >= 1", name="ck_analysis_run_number"),
         CheckConstraint("data_source IN ('SYNTHETIC', 'OBSERVED')", name="ck_analysis_source"),
         CheckConstraint("length(trim(report_version)) > 0", name="ck_analysis_version"),
+        CheckConstraint("report_hash ~ '^[0-9a-f]{64}$'", name="ck_analysis_report_hash"),
         Index("ix_analysis_revision_created", "revision_id", "created_at"),
     )
 

@@ -23,6 +23,7 @@ from experimentlift.models import (
     Assignment as DomainAssignment, Exposure as DomainExposure,
     ExperimentConfig, OutcomeEvent,
 )
+from experimentlift.report_digest import report_hash as digest_report
 from experimentlift.db.store import AssignmentConflict as StoreAssignmentConflict, assign
 from experimentlift.db.store import (
     EventConflict as StoreEventConflict, ExposureConflict as StoreExposureConflict,
@@ -64,9 +65,12 @@ def _exposure_record(row: Exposure) -> ExposureRecord:
 
 
 def _analysis_record(row: AnalysisRun, experiment_id: UUID) -> AnalysisRunRecord:
+    if digest_report(row.result) != row.report_hash:
+        raise RuntimeError("persisted analysis report hash mismatch")
     return AnalysisRunRecord(
         row.id, row.workspace_id, experiment_id, row.revision_id, row.run_number,
-        row.report_version, row.data_source, row.result, row.created_at,
+        row.report_version, row.data_source, row.result, row.report_hash,
+        row.created_at,
     )
 
 
@@ -410,10 +414,12 @@ class SqlExperimentRepository:
             AnalysisRun.workspace_id == workspace_id, AnalysisRun.revision_id == revision_id,
         ))
         number = (latest or 0) + 1
+        result = report.model_dump(mode="json")
         row = AnalysisRun(
             id=uuid4(), workspace_id=workspace_id, revision_id=revision_id,
             run_number=number, report_version=report.report_version,
-            data_source=report.data_source, result=report.model_dump(mode="json"),
+            data_source=report.data_source, result=result,
+            report_hash=digest_report(result),
         )
         self.session.add(row)
         self.session.add(AuditEvent(
