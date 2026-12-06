@@ -1,24 +1,25 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS
+## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS
 
-The disposable OIDC integration in PR #24 code head `1e5d2f0` passed all six
-jobs in run `47647501817`. It exercises authorization code and S256 PKCE,
+M4 meets the frontend foundation exit criteria. Independent closeout review
+found no remaining blocker against the roadmap's M4 scope. The disposable OIDC
+integration in PR #24 merged at `a1dfd6b`; exact-head run `47647775033` and
+post-merge run `47648109429` passed all six jobs. It exercises code and S256 PKCE,
 the real Auth.js callbacks and API JWT verifier, signed ID/access token
 audience separation, private session JSON and logout against PostgreSQL.
 Protocol tests cover one-use codes, mismatch/expiry and exact callback rules.
-Merge/post-merge checks and an external production identity provider remain
-separate from this disposable integration evidence.
+An external production identity provider remains unconfigured and unverified.
 
-M4 is in progress (issue #20). Web PR #22 merged at `e169820`; exact-head run
+Web PR #22 merged at `e169820`; exact-head run
 `47644837962` passed all six jobs, including 25 web unit tests and 12 browser
 tests (owner/member/foreign access and keyboard navigation at three widths).
 Post-merge run `47645074765` passed all six jobs. A local Chrome visual pass
 at 360/768/1280px inspected synthetic workspace, member detail and denied-access
 views: no horizontal overflow, readable wrapping and a visible solid skip-link
 focus outline. This used intercepted synthetic API responses; actual database
-flows are covered separately by CI. External OIDC exchange and a full manual
-assistive-technology audit remain unverified.
+flows are covered separately by CI. A full manual assistive-technology audit
+remains unverified; the scoped visual findings above do not claim one.
 List API PR #21 merged at `408b493` and post-merge run `47615392293`
 passed all five jobs. Independent review fixes
 cover bounded mutation bodies, strong session secrets and reachable paged
@@ -26,8 +27,8 @@ revision history. Direct route, session privacy, workspace navigation and owner
 draft/activation tests give full-source coverage of 84.13% statements and 86.03% lines;
 CI enforces 80% for both. Branch coverage is 71.65% and functions 76.27%,
 reported separately rather than implied to meet 80%.
-Live OIDC sign-in is unverified
-because an identity provider is not configured.
+Real sign-in is verified with the disposable HTTPS provider. Production
+provider compatibility and public deployment belong to later delivery gates.
 
 M3 provider-neutral synthetic AI proposals merged in PR #18 at `429a1de`;
 issue #17 is closed. Its exact PR head passed all five jobs in CI run
