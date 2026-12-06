@@ -10,7 +10,7 @@ Every API request is reauthorized by FastAPI.
 
 Copy `.env.example` to a local ignored `.env.local` and configure a real OIDC
 issuer, client ID/secret, an `AUTH_SECRET` with at least 32 random bytes, the
-public application origin, and the HTTPS API origin. For example, generate a
+public application origin, matching fixed `AUTH_URL`, and the HTTPS API origin. For example, generate a
 secret with `openssl rand -base64 48`. The issuer must return an access token
 whose issuer, audience, subject and RS256 signature match FastAPI's configured
 `OidcJwtVerifier`; identity users and workspace memberships must be provisioned
