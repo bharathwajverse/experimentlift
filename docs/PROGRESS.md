@@ -1,6 +1,6 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PR checks PASS, post-merge pending
+## Current phase: M0 PASS; M1 PASS; M2 PASS
 
 M2's authenticated PostgreSQL API is on `main` through PRs #7, #9, #10, #11,
 #12, #13 and #15. It supports workspace-scoped experiment/revision lifecycle,
@@ -18,8 +18,9 @@ isolation, clock and startup compatibility defects before merge. The report's
 attested. A public deployment still requires gateway request-size/rate limits;
 no public service or real customer data processing is claimed. M2 closeout
 passed full-suite PostgreSQL 16 coverage at 94.16% (118 tests) on PR #14's
-exact head, CI run `47609448204`. Final merge and post-merge checks remain. The detailed
-evidence is in `VERIFICATION_MATRIX.md`; issue #6 remains open until closeout.
+exact head, CI run `47609448204`. PR #14 merged at `720302a6f89a0f9d4705424ef15c6629ff5aaaed`;
+post-merge main run `47609850748` passed all five jobs, and issue #6 is closed.
+The detailed evidence is in `VERIFICATION_MATRIX.md`.
 
 ## Earlier M1 status and historical audit
 
