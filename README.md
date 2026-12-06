@@ -30,7 +30,7 @@ The CLI remains a separate local synthetic demo. The API-to-database path has a 
 
 ## Project status
 
-M0 and M1 are complete. [M2](docs/MASTER_ROADMAP.md) has its authenticated backend, synthetic end-to-end evidence, report integrity and measured coverage verified in PostgreSQL 16 CI; the final merge and post-merge status are tracked in the [verification matrix](docs/VERIFICATION_MATRIX.md). There is **no frontend, AI provider, email integration, production deployment, or verified real customer data processing** today. External request-size and rate limits are required before public exposure. See [progress](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md) for evidence and open gates.
+M0, M1 and [M2](docs/MASTER_ROADMAP.md) are complete. M2's authenticated backend, synthetic end-to-end evidence, report integrity and 94.16% measured coverage passed PostgreSQL 16 CI on the PR and after merge; see the [verification matrix](docs/VERIFICATION_MATRIX.md). There is **no frontend, AI provider, email integration, production deployment, or verified real customer data processing** today. External request-size and rate limits are required before public exposure. See [progress](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md) for evidence and open gates.
 
 To help improve the project, read [Contributing](CONTRIBUTING.md) and propose a focused, tested change.
 

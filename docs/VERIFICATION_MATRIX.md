@@ -2,7 +2,7 @@
 
 Updated: 2026-12-06 for M2 closeout and full-suite coverage gate. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
 
-Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS on PR evidence, pending final merge and post-merge CI.** PR #14 exact-head CI run `47609448204` passed all five jobs; PostgreSQL 16 ran the full suite (118 passed) with measured package coverage **94.16%**, above the 80% gate. Local PostgreSQL remains unavailable; local 93 passed/27 database-only skips are supporting evidence, while the real database result is the CI gate.
+Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS.** PR #14 exact-head CI runs `47609448204` and `47609671839` passed all five jobs. PostgreSQL 16 ran the full suite (118 passed) with measured package coverage **94.16%**, above the 80% gate. PR #14 merged at `720302a6f89a0f9d4705424ef15c6629ff5aaaed`; post-merge main run `47609850748` passed all five jobs. Local PostgreSQL remains unavailable; local 93 passed/27 database-only skips are supporting evidence, while the real database result is the CI gate.
 
 | ID | Requested behavior | Implementation | Verification/evidence | Actual result | Status | Limitation |
 |---|---|---|---|---|---|---|
