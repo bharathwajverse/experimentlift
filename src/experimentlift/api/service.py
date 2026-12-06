@@ -153,7 +153,8 @@ class ExperimentRepository(Protocol):
     def get_analysis(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
                      run_id: UUID) -> AnalysisRunRecord | None: ...
     def list_analyses(self, workspace_id: UUID, experiment_id: UUID,
-                      revision_id: UUID) -> list[AnalysisRunRecord] | None: ...
+                      revision_id: UUID, limit: int, cursor: int | None
+                      ) -> tuple[list[AnalysisRunRecord], int | None] | None: ...
 
 
 class ExperimentService:
@@ -269,9 +270,10 @@ class ExperimentService:
         return record
 
     def list_analyses(self, subject: str, workspace_id: UUID, experiment_id: UUID,
-                      revision_id: UUID) -> list[AnalysisRunRecord]:
+                      revision_id: UUID, limit: int, cursor: int | None
+                      ) -> tuple[list[AnalysisRunRecord], int | None]:
         self._role(subject, workspace_id)
-        records = self.repository.list_analyses(workspace_id, experiment_id, revision_id)
+        records = self.repository.list_analyses(workspace_id, experiment_id, revision_id, limit, cursor)
         if records is None:
             raise ResourceNotFound
         return records

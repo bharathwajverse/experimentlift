@@ -837,3 +837,45 @@ def test_complete_two_arm_synthetic_api_to_database_decision(seeded_database):
             assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 1
     finally:
         restarted.dispose()
+
+
+def test_m5_planning_and_history_pages_survive_restart(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    planning = f"/v1/workspaces/{workspace_id}/sample-size-plans"
+    plan = {"baseline_conversion": .1, "treatment_conversion": .13, "power": .8}
+    with TestClient(_app(engine)) as client:
+        assert client.post(planning, json=plan).status_code == 401
+        for subject in ("owner", "member"):
+            response = client.post(planning, headers=_auth(subject), json=plan)
+            assert response.status_code == 200, response.text
+            assert response.json()["data"]["sample_size_per_arm"] == 1774
+        assert client.post(planning.replace(str(workspace_id), str(other_workspace)),
+                           headers=_auth("owner"), json=plan).status_code == 404
+        experiment_id = _create_experiment(client, workspace_id)
+        revisions = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+        revision = client.post(revisions, headers=_auth("owner"), json=_body()).json()["data"]
+        base = f"{revisions}/{revision['id']}"
+        assert client.post(f"{base}/activate", headers=_auth("owner")).status_code == 200
+        analyses = f"{base}/analyses"
+        runs = [client.post(analyses, headers=_auth("owner"),
+                            json={"data_source": "SYNTHETIC"}).json()["data"] for _ in range(3)]
+        first = client.get(analyses, params={"limit": 2}, headers=_auth("member"))
+        assert first.json()["data"] == runs[:2]
+        assert first.json()["pagination"]["next_cursor"] == 2
+        assert client.get(analyses.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("owner")).status_code == 404
+        assert client.get(analyses.replace(revision["id"], str(uuid4())),
+                          headers=_auth("owner")).status_code == 404
+    restarted = create_engine(url)
+    try:
+        with TestClient(_app(restarted)) as client:
+            second = client.get(analyses, params={"limit": 2, "cursor": 2}, headers=_auth("member"))
+            assert second.json()["data"] == runs[2:]
+            assert second.json()["pagination"]["next_cursor"] is None
+            assert client.get(analyses, params={"cursor": 999}, headers=_auth("member")).json()["data"] == []
+            assert client.get(f"{analyses}/{runs[0]['id']}", headers=_auth("member")).json()["data"] == runs[0]
+    finally:
+        restarted.dispose()

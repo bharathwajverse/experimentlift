@@ -19,7 +19,8 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/events` | workspace owner | 200 and persisted outcome event |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/exposures` | workspace owner | 200 and persisted exposure |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses` | workspace owner | 201 and immutable analysis run |
-| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses` | workspace owner or member | 200 and run history |
+| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses` | workspace owner or member | 200 and bounded run history |
+| POST | `/v1/workspaces/{workspace_id}/sample-size-plans` | workspace owner or member | 200 and planning estimate (no saved state) |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/analyses/{run_id}` | workspace owner or member | 200 and one run |
 
 POST accepts `{"experiment_key": "opaque-key"}`. The key must be a nonblank
@@ -140,5 +141,31 @@ approved proposal. Approval records are append-only. There is no automatic
 creative activation and no AI write to statistical analysis results. A public
 deployment still requires gateway request-size and rate limits.
 
-User provisioning and a frontend HTTP flow remain later work. Public exposure
+Production user provisioning remains later work. Public exposure
 requires gateway rate/request-size limits and a reviewed deployment plan.
+
+## M5 planning and analysis history
+
+`POST /v1/workspaces/{workspace_id}/sample-size-plans` accepts strict finite
+JSON numbers: `baseline_conversion`, `treatment_conversion`, `power`, and
+optional `alpha` (default 0.05). It requires workspace membership but not owner
+write permission and persists nothing. Unknown/foreign workspaces return 404.
+The response contains `inputs`, `sample_size_per_arm`, `total_sample_size`,
+`method`, `version` and a planning-only `caveat`. It calls the existing
+two-sided, equal-allocation two-proportion normal-approximation helper; it does
+not estimate an observed effect or claim power for unequal allocation.
+
+Supported HTTP policy: rates in [0.000001, 0.999999], absolute rate difference
+at least 0.000001, power in [0.5, 0.999999], alpha in [0.000001, 0.5], and at
+most 1,000,000,000 participants per arm. Out-of-range, nonfinite, string,
+boolean, equal/nearly equal rates or oversized plans return 422. These are API
+support limits, not universal statistical rules. The underlying helper remains
+unchanged. The independent reference 0.10 → 0.13 at power 0.80/alpha 0.05 gives
+1,774 per arm and 3,548 total.
+
+Analysis history accepts `limit` (default 20, range 1–100) and optional positive
+run-number `cursor`. Results remain in `data`, ordered by ascending run number;
+`pagination.next_cursor` is the last returned number if another page exists,
+otherwise null. A cursor is scoped to the requested revision; runs with numbers
+greater than the cursor are returned. A number beyond the end returns an empty
+page. Individual immutable run reads and report hash verification are unchanged.

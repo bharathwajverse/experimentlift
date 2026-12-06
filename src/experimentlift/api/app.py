@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
+from experimentlift.api.planning import SampleSizePlan, sample_size_plan
 from experimentlift.api.service import (
     AnalysisConflict, AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
     ExperimentService, ExposureDraft, IngestionConflict, PermissionDenied,
@@ -220,6 +221,12 @@ def create_app(
             record = ExperimentService(repository).create(subject, workspace_id, body.experiment_key)
         return {"success": True, "data": record, "error": None}
 
+    @app.post("/v1/workspaces/{workspace_id}/sample-size-plans")
+    def plan_sample_size(workspace_id: UUID, body: SampleSizePlan, request: Request):
+        with repository_factory() as repository:
+            ExperimentService(repository).membership(request.state.subject, workspace_id)
+        return {"success": True, "data": sample_size_plan(body), "error": None}
+
     @app.get("/v1/workspaces/{workspace_id}/experiments")
     def list_experiments(workspace_id: UUID, request: Request,
                          limit: int = Query(default=20, ge=1, le=100),
@@ -336,12 +343,14 @@ def create_app(
 
     @app.get(analyses_path)
     def list_analyses(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,
-                      request: Request):
+                      request: Request, limit: int = Query(default=20, ge=1, le=100),
+                      cursor: int | None = Query(default=None, ge=1)):
         with repository_factory() as repository:
-            records = ExperimentService(repository).list_analyses(
-                request.state.subject, workspace_id, experiment_id, revision_id,
+            records, next_cursor = ExperimentService(repository).list_analyses(
+                request.state.subject, workspace_id, experiment_id, revision_id, limit, cursor,
             )
-        return {"success": True, "data": records, "error": None}
+        return {"success": True, "data": records, "error": None,
+                "pagination": {"next_cursor": next_cursor}}
 
     @app.get(analyses_path + "/{run_id}")
     def get_analysis(workspace_id: UUID, experiment_id: UUID, revision_id: UUID,

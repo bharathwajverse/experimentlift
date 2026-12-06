@@ -478,11 +478,15 @@ class SqlExperimentRepository:
         return _analysis_record(row, experiment_id) if row else None
 
     def list_analyses(self, workspace_id: UUID, experiment_id: UUID,
-                      revision_id: UUID) -> list[AnalysisRunRecord] | None:
+                      revision_id: UUID, limit: int, cursor: int | None
+                      ) -> tuple[list[AnalysisRunRecord], int | None] | None:
         if self._analysis_revision(workspace_id, experiment_id, revision_id) is None:
             return None
         rows = self.session.scalars(select(AnalysisRun).where(
             AnalysisRun.workspace_id == workspace_id,
             AnalysisRun.revision_id == revision_id,
-        ).order_by(AnalysisRun.run_number)).all()
-        return [_analysis_record(row, experiment_id) for row in rows]
+            AnalysisRun.run_number > (cursor or 0),
+        ).order_by(AnalysisRun.run_number).limit(limit + 1)).all()
+        page = rows[:limit]
+        return ([_analysis_record(row, experiment_id) for row in page],
+                page[-1].run_number if len(rows) > limit else None)
