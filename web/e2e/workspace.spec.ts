@@ -23,10 +23,23 @@ test("owner can create an experiment and activate a draft through real APIs", as
   await expect(page.getByRole("link", { name: key })).toBeVisible();
   await page.getByRole("link", { name: key }).click();
   await expect(page.getByRole("heading", { name: key })).toBeVisible();
-  await page.getByRole("button", { name: /Create draft/ }).click();
+  await page.getByText("Sample-size planning preview", { exact: true }).click();
+  await page.getByRole("button", { name: "Calculate sample size" }).click();
+  await expect(page.getByText("1,774 per arm · 3,548 total")).toBeVisible();
+  await page.getByLabel("Control allocation (%)", { exact: true }).fill("40");
+  await page.getByLabel("Analysis alpha", { exact: true }).fill("0.01");
+  await page.getByRole("button", { name: "Review settings" }).click();
+  await expect(page.getByRole("heading", { name: "Review this revision" })).toBeVisible();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("heading", { name: "draft" })).toBeVisible();
   await page.getByRole("button", { name: /Activate revision/ }).click();
   await expect(page.getByRole("heading", { name: "active" })).toBeVisible();
+  await page.reload();
+  await page.getByText("Revision settings", { exact: true }).click();
+  await expect(page.locator("pre")).toContainText('"alpha": 0.01');
+  await expect(page.locator("pre")).toContainText('"control": 0.4');
+  await page.getByRole("button", { name: "Close revision", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "closed" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
 

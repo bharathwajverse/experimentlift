@@ -21,14 +21,7 @@ export function pageQuery(request: NextRequest, kind: "uuid" | "number"): string
   return next.toString();
 }
 
-export const createExperiment = z.strictObject({ experiment_key: z.string().trim().min(1).max(128) });
-export const createRevision = z.strictObject({
-  allocation: z.strictObject({ control: z.number().positive().lt(1), treatment: z.number().positive().lt(1) }),
-  practical_threshold: z.number().nonnegative().finite(),
-  started_at: z.iso.datetime({ offset: true }),
-  ends_at: z.iso.datetime({ offset: true }),
-}).refine((value) => Math.abs(value.allocation.control + value.allocation.treatment - 1) < 1e-10 &&
-  Date.parse(value.ends_at) > Date.parse(value.started_at));
+export { createExperiment, createRevision } from "./input-contract";
 
 export async function requestBody(request: NextRequest, schema: z.ZodType): Promise<unknown> {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") throw new Error("JSON required");

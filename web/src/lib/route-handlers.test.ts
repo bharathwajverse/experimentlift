@@ -5,11 +5,15 @@ import * as revisions from "../app/api/workspaces/[workspaceId]/experiments/[exp
 import * as detail from "../app/api/workspaces/[workspaceId]/experiments/[experimentId]/route";
 import * as membership from "../app/api/workspaces/[workspaceId]/membership/route";
 import * as activation from "../app/api/workspaces/[workspaceId]/experiments/[experimentId]/revisions/[revisionId]/activate/route";
+import * as close from "../app/api/workspaces/[workspaceId]/experiments/[experimentId]/revisions/[revisionId]/close/route";
+import * as analyses from "../app/api/workspaces/[workspaceId]/experiments/[experimentId]/revisions/[revisionId]/analyses/route";
+import * as analysis from "../app/api/workspaces/[workspaceId]/experiments/[experimentId]/revisions/[revisionId]/analyses/[runId]/route";
+import * as planning from "../app/api/workspaces/[workspaceId]/sample-size-plans/route";
 import { proxyBackend } from "./backend";
 
 vi.mock("./backend", () => ({ proxyBackend: vi.fn() }));
 const id = "22222222-2222-4222-8222-222222222222";
-const context = (workspaceId = id) => ({ params: Promise.resolve({ workspaceId, experimentId: id, revisionId: id }) });
+const context = (workspaceId = id) => ({ params: Promise.resolve({ workspaceId, experimentId: id, revisionId: id, runId: id }) });
 const request = (query = "") => new NextRequest(`http://localhost/api/test${query}`);
 beforeEach(() => {
   vi.mocked(proxyBackend).mockReset();
@@ -50,5 +54,22 @@ describe("scoped route handlers", () => {
     expect((await revisions.POST(post({ ...revision, ends_at: revision.started_at }), context())).status).toBe(422);
     expect((await activation.POST(post({}), context())).status).toBe(200);
     expect((await activation.POST(post({}), context("bad"))).status).toBe(422);
+  });
+  it("validates and scopes planning and report history routes", async () => {
+    const post = (body: unknown) => new NextRequest("http://localhost/api/test", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    expect((await planning.POST(post({ baseline_conversion: .1, treatment_conversion: .13, power: .8, alpha: .05 }), context())).status).toBe(200);
+    expect((await planning.POST(post({ baseline_conversion: "bad" }), context())).status).toBe(422);
+    await analyses.GET(request("?limit=2&cursor=5"), context());
+    expect(vi.mocked(proxyBackend).mock.calls.at(-1)![1]).toBe(`/v1/workspaces/${id}/experiments/${id}/revisions/${id}/analyses?limit=2&cursor=5`);
+    expect((await analyses.GET(request("?limit=0"), context())).status).toBe(422);
+    expect((await analyses.POST(post({ data_source: "SYNTHETIC" }), context())).status).toBe(200);
+    expect((await analyses.POST(post({ data_source: "REAL" }), context())).status).toBe(422);
+    await analysis.GET(request(), context());
+    expect(vi.mocked(proxyBackend).mock.calls.at(-1)![1]).toContain(`/analyses/${id}`);
+    expect((await close.POST(post({}), context())).status).toBe(200);
+    expect((await close.POST(post({}), context("bad"))).status).toBe(422);
+    expect((await analysis.GET(request(), context("bad"))).status).toBe(422);
+    expect((await planning.POST(post({}), context("bad"))).status).toBe(422);
   });
 });

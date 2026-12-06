@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { SetupWizard, type RevisionInput } from "./setup-wizard";
+import { ReportHistory } from "./report-history";
 import { api, ClientError } from "@/lib/client";
 import { experimentEnvelope, revisionEnvelope, revisionPage, membershipEnvelope, type Experiment, type Revision } from "@/lib/contract";
 
@@ -13,26 +15,30 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [threshold, setThreshold] = useState("0.01");
+  const [selectedRevision, setSelectedRevision] = useState<string | null>(null);
+  const requests = useRef(0);
   const [role, setRole] = useState<"owner" | "member" | null>(null);
   const base = `/api/workspaces/${workspaceId}/experiments/${experimentId}`;
 
   const load = useCallback(async () => {
+    const request = ++requests.current;
     setLoading(true); setError("");
     try {
       const [membership, item, page] = await Promise.all([
         api(`/api/workspaces/${workspaceId}/membership`, membershipEnvelope),
         api(base, experimentEnvelope), api(`${base}/revisions`, revisionPage),
       ]);
+      if (request !== requests.current) return;
       setRole(membership.data.role); setExperiment(item.data); setRevisions(page.data); setNextCursor(page.pagination.next_cursor);
     } catch (cause) {
-      setRole(null); setExperiment(null); setRevisions([]);
+      if (request !== requests.current) return;
+      setRole(null); setExperiment(null); setRevisions([]); setSelectedRevision(null);
       setError(cause instanceof ClientError && cause.status === 401 ? "Your session has ended. Sign in again." :
         cause instanceof ClientError && cause.status === 404 ? "This experiment is not available to your account." :
         "Experiment details could not be loaded.");
-    } finally { setLoading(false); }
+    } finally { if (request === requests.current) setLoading(false); }
   }, [base, workspaceId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setSelectedRevision(null); void load(); return () => { requests.current += 1; }; }, [load]);
 
   async function loadMore() {
     if (nextCursor === null || loadingMore) return;
@@ -45,22 +51,19 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
     finally { setLoadingMore(false); }
   }
 
-  async function createDraft(event: React.FormEvent) {
-    event.preventDefault(); setStatus(""); setError("");
-    const start = new Date(Date.now() - 60_000).toISOString();
-    const end = new Date(Date.now() + 14 * 24 * 60 * 60_000).toISOString();
-    try {
-      await api(`${base}/revisions`, revisionEnvelope, { method: "POST", body: {
-        allocation: { control: 0.5, treatment: 0.5 }, practical_threshold: Number(threshold),
-        started_at: start, ends_at: end,
-      } });
-      setStatus("Draft revision created. Review it before activation."); await load();
-    } catch (cause) {
-      setError(cause instanceof ClientError && cause.status === 403 ? "Only workspace owners can prepare revisions." :
-        cause instanceof ClientError ? cause.message : "Draft could not be created.");
-    }
+  async function createDraft(body: RevisionInput) {
+    setStatus(""); setError("");
+    await api(`${base}/revisions`, revisionEnvelope, { method: "POST", body });
+    setStatus("Draft revision created. Review it before activation."); await load();
   }
 
+  async function close(revisionId: string) {
+    setStatus(""); setError("");
+    try {
+      await api(`${base}/revisions/${revisionId}/close`, revisionEnvelope, { method: "POST", body: {} });
+      setStatus("Revision closed."); await load();
+    } catch (cause) { setError(cause instanceof ClientError ? cause.message : "Revision could not be closed."); }
+  }
   async function activate(revisionId: string) {
     setStatus(""); setError("");
     try {
@@ -78,11 +81,12 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
     {!loading && experiment && <div className="content-grid"><section aria-labelledby="revisions-title"><div className="section-label"><h2 id="revisions-title">Revision history</h2><span>IMMUTABLE RECORD</span></div>
       {revisions.length === 0 && <div className="empty-state"><span aria-hidden="true">○</span><h3>No revisions yet.</h3><p>Prepare a draft to define the allocation and measurement window.</p></div>}
       {revisions.map((revision) => <article className="revision-card" key={revision.id}><div><p className="eyebrow">REVISION {String(revision.number).padStart(2, "0")}</p><h3>{revision.state}</h3><p>Configuration hash <code>{revision.configuration_hash.slice(0, 12)}…</code></p></div>
-        {revision.state === "draft" && role === "owner" && <button onClick={() => void activate(revision.id)}>Activate revision <span aria-hidden="true">→</span></button>}</article>)}
+        {revision.state === "draft" && role === "owner" && <button onClick={() => void activate(revision.id)}>Activate revision <span aria-hidden="true">→</span></button>}
+        {revision.state === "active" && role === "owner" && <button onClick={() => void close(revision.id)}>Close revision</button>}
+        {revision.state !== "draft" && <button aria-pressed={selectedRevision === revision.id} onClick={() => setSelectedRevision(revision.id)}>View reports for revision {revision.number}</button>}
+        <details><summary>Revision settings</summary><pre>{JSON.stringify(revision.configuration, null, 2)}</pre></details></article>)}
       {nextCursor !== null && <button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading revisions…" : "Load more revisions"}</button>}
-    </section>{role === "owner" ? <aside className="create-panel"><p className="eyebrow">MEASUREMENT DESIGN</p><h2>Prepare a draft</h2><p>A balanced two-arm synthetic template with a 14-day window. Review all settings before activation.</p><form onSubmit={createDraft}>
-      <label htmlFor="threshold">Practical effect threshold</label><input id="threshold" type="number" min="0" max="1" step="0.001" value={threshold} onChange={(event) => setThreshold(event.target.value)} required />
-      <div className="allocation-note"><span>CONTROL 50%</span><span>TREATMENT 50%</span></div>
-      <button type="submit">Create draft <span aria-hidden="true">↗</span></button></form><p className="fine-print">Only workspace owners can change revisions. Drafts do not activate automatically.</p></aside> : <aside className="create-panel"><p className="eyebrow">MEMBER ACCESS</p><h2>Read-only history</h2><p>You can review revisions. An owner prepares and activates them.</p></aside>}</div>}
+    </section>{role === "owner" ? <SetupWizard workspaceId={workspaceId} onCreate={createDraft} /> : <aside className="create-panel"><p className="eyebrow">MEMBER ACCESS</p><h2>Read-only history</h2><p>You can review revisions. An owner prepares and activates them.</p></aside>}</div>}
+    {!loading && experiment && role && selectedRevision && <ReportHistory key={selectedRevision} base={base} revisionId={selectedRevision} canWrite={role === "owner"} />}
   </div>;
 }

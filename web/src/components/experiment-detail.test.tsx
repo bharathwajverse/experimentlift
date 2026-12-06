@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ExperimentDetail } from "./experiment-detail";
+import { referenceRun } from "@/lib/report-fixture";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -12,6 +13,26 @@ const revision = (number: number) => ({ id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(nu
   configuration: {}, configuration_hash: "a".repeat(64), created_at: "2026-12-06T00:00:00Z" });
 
 describe("revision history", () => {
+  it("removes previously selected evidence when a refresh loses authorization", async () => {
+    let revoked = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST") { revoked = true; return new Response(JSON.stringify({ success: true, data: { ...revision(1), state: "closed" }, error: null })); }
+      if (revoked) return new Response(JSON.stringify({ success: false, data: null, error: { code: "unauthorized", message: "Expired" } }), { status: 401 });
+      const data = input.endsWith("/membership") ? { success: true, data: { workspace_id: workspace, role: "owner" }, error: null }
+        : input.endsWith(referenceRun.id) ? { success: true, data: referenceRun, error: null }
+        : input.endsWith("/analyses") ? { success: true, data: [referenceRun], error: null, pagination: { next_cursor: null } }
+        : input.endsWith("/revisions") ? { success: true, data: [{ ...revision(1), state: "active" }], error: null, pagination: { next_cursor: null } }
+        : { success: true, data: record, error: null };
+      return new Response(JSON.stringify(data));
+    }));
+    render(<ExperimentDetail workspaceId={workspace} experimentId={experiment} />);
+    fireEvent.click(await screen.findByRole("button", { name: "View reports for revision 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View run 1" }));
+    expect(await screen.findByText("Inconclusive")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close revision" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("session has ended");
+    expect(screen.queryByText("Inconclusive")).toBeNull();
+  });
   it("creates a draft and activates it only through explicit owner actions", async () => {
     let created = false;
     let activated = false;
@@ -31,7 +52,8 @@ describe("revision history", () => {
         : { success: true, data: record, error: null }));
     }));
     render(<ExperimentDetail workspaceId={workspace} experimentId={experiment} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Create draft/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create draft" }));
     fireEvent.click(await screen.findByRole("button", { name: /Activate revision/ }));
     expect(await screen.findByRole("heading", { name: "active" })).toBeTruthy();
     expect(activated).toBe(true);

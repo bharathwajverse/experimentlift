@@ -61,3 +61,26 @@ Production TLS verification is unchanged. Tests check session JSON privacy,
 HttpOnly cookies, real workspace access, invalid token denial and logout.
 This demonstrates a disposable OIDC exchange, not compatibility with a
 configured external production identity provider.
+
+## EvidenceGuard setup and reports
+
+Owners explicitly review allocation, practical threshold, timezone-aware
+measurement window and analysis alpha before storing a draft. Activation and
+closure are separate actions. The equal-allocation sample-size preview calls
+the planning API and is not saved as an enrollment target or evidence of an
+effect. Members remain read-only.
+
+Reports are read from immutable API runs, with strict version/source/hash
+contracts. The UI shows assigned-population denominators, conversions,
+completeness, absolute lift in percentage points, relative lift in percent,
+full Newcombe uncertainty, test/SRM/exposure diagnostics and provenance.
+Critical or contradictory evidence blocks recommendations; provisional reports
+cannot support action. Only completed valid backend verdicts can be displayed
+as wins or losses. A null relative lift is “Not estimable”. OBSERVED remains a
+caller-declared label, not independent provenance attestation.
+
+M5 browser fixtures seed historical synthetic assignment/outcome rows directly
+into disposable PostgreSQL so completed windows need no timestamp mutation.
+Revision lifecycle and report generation still use the actual repository/API;
+browser tests independently check 20/100 versus 30/100 and sparse Fisher values,
+guard states, source labels and persisted reads after page reload.
