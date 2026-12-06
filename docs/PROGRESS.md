@@ -2,10 +2,12 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS
 
-M3 provider-neutral synthetic AI proposals are in progress on
-`feat/m3-ai-demo` (issue #17). The initial no-network adapter, typed API,
-PostgreSQL migration and offline tests exist, but PostgreSQL 16 CI, independent
-review and merge are still required. M3 is not yet PASS.
+M3 provider-neutral synthetic AI proposals are in draft PR #18 for issue #17.
+Its amended head `e06f5ad` passed all five jobs in CI run `47613501959`,
+including PostgreSQL 16 (131 passed; 93.93% package coverage). Independent
+review identified an implicit synthetic-source default, corrected with a
+test-first regression; stale-lease worker fencing is also asserted. Merge and
+post-merge CI remain required before M3 delivery is complete.
 
 M2's authenticated PostgreSQL API is on `main` through PRs #7, #9, #10, #11,
 #12, #13 and #15. It supports workspace-scoped experiment/revision lifecycle,
