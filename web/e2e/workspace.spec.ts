@@ -46,8 +46,8 @@ test("members can review but cannot see write controls", async ({ page, context 
 test("foreign workspace and missing session are denied", async ({ page, context }) => {
   await signIn(context, "member");
   await page.goto("/workspaces/33333333-3333-4333-8333-333333333333/experiments");
-  await expect(page.getByRole("alert")).toContainText("unavailable to your account");
+  await expect(page.getByRole("alert").filter({ hasText: "unavailable to your account" })).toBeVisible();
   await context.clearCookies();
   await page.goto(`/workspaces/${workspace}/experiments`);
-  await expect(page.getByRole("alert")).toContainText("session has ended");
+  await expect(page.getByRole("alert").filter({ hasText: "session has ended" })).toBeVisible();
 });

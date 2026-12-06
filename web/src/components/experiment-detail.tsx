@@ -9,6 +9,7 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
   const [experiment, setExperiment] = useState<Experiment | null>(null);
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -32,6 +33,17 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
     } finally { setLoading(false); }
   }, [base, workspaceId]);
   useEffect(() => { void load(); }, [load]);
+
+  async function loadMore() {
+    if (nextCursor === null || loadingMore) return;
+    setLoadingMore(true); setError("");
+    try {
+      const page = await api(`${base}/revisions?cursor=${nextCursor}`, revisionPage);
+      setRevisions((current) => [...current, ...page.data.filter((item) => !current.some((existing) => existing.id === item.id))]);
+      setNextCursor(page.pagination.next_cursor);
+    } catch { setError("More revisions could not be loaded. Please retry."); }
+    finally { setLoadingMore(false); }
+  }
 
   async function createDraft(event: React.FormEvent) {
     event.preventDefault(); setStatus(""); setError("");
@@ -67,7 +79,7 @@ export function ExperimentDetail({ workspaceId, experimentId }: { workspaceId: s
       {revisions.length === 0 && <div className="empty-state"><span aria-hidden="true">○</span><h3>No revisions yet.</h3><p>Prepare a draft to define the allocation and measurement window.</p></div>}
       {revisions.map((revision) => <article className="revision-card" key={revision.id}><div><p className="eyebrow">REVISION {String(revision.number).padStart(2, "0")}</p><h3>{revision.state}</h3><p>Configuration hash <code>{revision.configuration_hash.slice(0, 12)}…</code></p></div>
         {revision.state === "draft" && role === "owner" && <button onClick={() => void activate(revision.id)}>Activate revision <span aria-hidden="true">→</span></button>}</article>)}
-      {nextCursor !== null && <p className="fine-print">More revisions exist after #{nextCursor}. The API supports paged history; a full history view is a later UI slice.</p>}
+      {nextCursor !== null && <button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading revisions…" : "Load more revisions"}</button>}
     </section>{role === "owner" ? <aside className="create-panel"><p className="eyebrow">MEASUREMENT DESIGN</p><h2>Prepare a draft</h2><p>A balanced two-arm synthetic template with a 14-day window. Review all settings before activation.</p><form onSubmit={createDraft}>
       <label htmlFor="threshold">Practical effect threshold</label><input id="threshold" type="number" min="0" max="1" step="0.001" value={threshold} onChange={(event) => setThreshold(event.target.value)} required />
       <div className="allocation-note"><span>CONTROL 50%</span><span>TREATMENT 50%</span></div>
