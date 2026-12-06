@@ -135,6 +135,10 @@ class ExperimentRepository(Protocol):
     def membership_role(self, subject: str, workspace_id: UUID) -> str | None: ...
     def create_experiment(self, workspace_id: UUID, experiment_key: str) -> ExperimentRecord: ...
     def get_experiment(self, workspace_id: UUID, experiment_id: UUID) -> ExperimentRecord | None: ...
+    def list_experiments(self, workspace_id: UUID, limit: int,
+                         cursor: UUID | None) -> tuple[list[ExperimentRecord], UUID | None] | None: ...
+    def list_revisions(self, workspace_id: UUID,
+                       experiment_id: UUID) -> list[RevisionRecord] | None: ...
     def create_revision(self, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord | None: ...
     def get_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID) -> RevisionRecord | None: ...
     def transition_revision(self, workspace_id: UUID, experiment_id: UUID, revision_id: UUID, target_state: str) -> RevisionRecord | None: ...
@@ -173,6 +177,22 @@ class ExperimentService:
         if record is None:
             raise ResourceNotFound
         return record
+
+    def list_experiments(self, subject: str, workspace_id: UUID, limit: int,
+                         cursor: UUID | None) -> tuple[list[ExperimentRecord], UUID | None]:
+        self._role(subject, workspace_id)
+        page = self.repository.list_experiments(workspace_id, limit, cursor)
+        if page is None:
+            raise ResourceNotFound
+        return page
+
+    def list_revisions(self, subject: str, workspace_id: UUID,
+                       experiment_id: UUID) -> list[RevisionRecord]:
+        self._role(subject, workspace_id)
+        records = self.repository.list_revisions(workspace_id, experiment_id)
+        if records is None:
+            raise ResourceNotFound
+        return records
 
     def create_revision(self, subject: str, workspace_id: UUID, experiment_id: UUID, draft: RevisionDraft) -> RevisionRecord:
         if self._role(subject, workspace_id) != "owner":

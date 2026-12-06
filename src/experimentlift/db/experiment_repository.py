@@ -3,7 +3,7 @@
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -105,6 +105,34 @@ class SqlExperimentRepository:
             Experiment.workspace_id == workspace_id, Experiment.id == experiment_id,
         ))
         return _record(row) if row else None
+
+    def list_experiments(self, workspace_id: UUID, limit: int,
+                         cursor: UUID | None) -> tuple[list[ExperimentRecord], UUID | None] | None:
+        statement = select(Experiment).where(Experiment.workspace_id == workspace_id)
+        if cursor is not None:
+            prior = self.session.scalar(select(Experiment).where(
+                Experiment.workspace_id == workspace_id, Experiment.id == cursor))
+            if prior is None:
+                return None
+            statement = statement.where(or_(
+                Experiment.created_at > prior.created_at,
+                and_(Experiment.created_at == prior.created_at, Experiment.id > prior.id),
+            ))
+        rows = self.session.scalars(statement.order_by(
+            Experiment.created_at, Experiment.id).limit(limit + 1)).all()
+        page = rows[:limit]
+        next_cursor = page[-1].id if len(rows) > limit else None
+        return [_record(row) for row in page], next_cursor
+
+    def list_revisions(self, workspace_id: UUID,
+                       experiment_id: UUID) -> list[RevisionRecord] | None:
+        if self.get_experiment(workspace_id, experiment_id) is None:
+            return None
+        rows = self.session.scalars(select(ExperimentRevision).where(
+            ExperimentRevision.workspace_id == workspace_id,
+            ExperimentRevision.experiment_id == experiment_id,
+        ).order_by(ExperimentRevision.number)).all()
+        return [_revision_record(row) for row in rows]
 
     def _locked_experiment(self, workspace_id: UUID, experiment_id: UUID) -> Experiment | None:
         return self.session.scalar(

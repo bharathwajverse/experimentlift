@@ -117,6 +117,59 @@ def _create_experiment(client, workspace_id):
     return response.json()["data"]["id"]
 
 
+def test_m4_lists_are_scoped_paged_and_survive_restart(seeded_database):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import Experiment
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    path = f"/v1/workspaces/{workspace_id}/experiments"
+    with TestClient(_app(engine)) as client:
+        ids = []
+        for key in ("first", "second", "third"):
+            response = client.post(path, headers=_auth("owner"), json={"experiment_key": key})
+            assert response.status_code == 201, response.text
+            ids.append(response.json()["data"]["id"])
+        assert client.get(path).status_code == 401
+        assert client.get(path.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("owner")).status_code == 404
+        page1 = client.get(path, params={"limit": 2}, headers=_auth("member"))
+        assert page1.status_code == 200, page1.text
+        page2 = client.get(path, params={"limit": 2,
+                           "cursor": page1.json()["pagination"]["next_cursor"]},
+                           headers=_auth("member"))
+        assert page2.status_code == 200, page2.text
+        listed = page1.json()["data"] + page2.json()["data"]
+        assert len(listed) == 3 and {row["id"] for row in listed} == set(ids)
+        assert page2.json()["pagination"]["next_cursor"] is None
+        with Session(engine) as session:
+            ordered = session.scalars(select(Experiment).where(
+                Experiment.workspace_id == workspace_id).order_by(
+                Experiment.created_at, Experiment.id)).all()
+            assert [row["id"] for row in listed] == [str(row.id) for row in ordered]
+        revisions = f"{path}/{ids[0]}/revisions"
+        assert client.get(revisions, headers=_auth("member")).json()["data"] == []
+        for _ in range(2):
+            assert client.post(revisions, headers=_auth("owner"), json=_body()).status_code == 201
+        assert [row["number"] for row in client.get(
+            revisions, headers=_auth("member")).json()["data"]] == [1, 2]
+        assert client.get(revisions.replace(ids[0], ids[1]),
+                          headers=_auth("member")).json()["data"] == []
+        assert client.get(revisions.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("other")).status_code == 404
+    restarted = create_engine(url)
+    try:
+        with TestClient(_app(restarted)) as client:
+            assert [row["id"] for row in client.get(path, headers=_auth("member")).json()["data"]] == [
+                row["id"] for row in listed]
+            assert [row["number"] for row in client.get(
+                revisions, headers=_auth("member")).json()["data"]] == [1, 2]
+    finally:
+        restarted.dispose()
+
+
 def test_revision_lifecycle_is_persisted_scoped_and_immutable(seeded_database):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine, select, update

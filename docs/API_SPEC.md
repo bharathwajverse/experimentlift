@@ -1,14 +1,16 @@
 # API specification
 
-## Implemented M2 slices
+## Implemented M2 and M4 API slices
 
 The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 
 | Method | Path | Permission | Result |
 | --- | --- | --- | --- |
 | POST | `/v1/workspaces/{workspace_id}/experiments` | workspace owner | 201 and experiment record |
+| GET | `/v1/workspaces/{workspace_id}/experiments?limit=20&cursor={uuid}` | workspace owner or member | 200 and ordered page with `pagination.next_cursor` |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}` | workspace owner or member | 200 and experiment record |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions` | workspace owner | 201 and draft revision |
+| GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions` | workspace owner or member | 200 and revisions ordered by number |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}` | workspace owner or member | 200 and revision record |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/activate` | workspace owner | 200 and active revision |
 | POST | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions/{revision_id}/close` | workspace owner | 200 and closed revision |
@@ -28,6 +30,15 @@ Error codes are `unauthorized` (401), `forbidden` (403), `not_found` (404),
 `conflict` (409), and `validation_error` (422). Foreign or unknown workspaces
 and experiment IDs return the same 404 response. A workspace member may read
 but cannot create experiments.
+
+Experiment listing accepts `limit` from 1 through 100 (default 20) and an
+optional UUID cursor from the previous page. Rows are ordered by `created_at`
+then `id`; a page includes at most `limit` records and returns the last item ID
+as `pagination.next_cursor` only when more rows exist. An unknown or foreign
+cursor returns 404; invalid limit or UUID returns 422. Revision listing returns
+all revisions for a visible experiment in ascending revision-number order, or
+an empty list if it has none. It returns 404 for unknown or foreign experiments.
+Both list routes require workspace membership; no bearer returns 401.
 
 Revision creation accepts `allocation` with exactly `control` and `treatment`
 positive fractions summing to one with at most ten decimal places, finite
@@ -106,7 +117,7 @@ migrating and seeding the intended database. The JWKS endpoint
 must be operated or trusted by the deployment owner. Put the API behind a
 gateway with request-size and rate limits until these controls are built in.
 
-## M3 synthetic AI proposals (pending PostgreSQL CI)
+## M3 synthetic AI proposals (verified PostgreSQL CI)
 
 Set `EXPERIMENTLIFT_AI_PROVIDER=demo` to enable the deterministic, no-network
 proposal routes. The default leaves them disabled; no paid model adapter is

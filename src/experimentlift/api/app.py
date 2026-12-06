@@ -8,7 +8,7 @@ from math import isfinite
 from typing import Callable, ContextManager, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -214,6 +214,17 @@ def create_app(
             record = ExperimentService(repository).create(subject, workspace_id, body.experiment_key)
         return {"success": True, "data": record, "error": None}
 
+    @app.get("/v1/workspaces/{workspace_id}/experiments")
+    def list_experiments(workspace_id: UUID, request: Request,
+                         limit: int = Query(default=20, ge=1, le=100),
+                         cursor: UUID | None = None):
+        with repository_factory() as repository:
+            records, next_cursor = ExperimentService(repository).list_experiments(
+                request.state.subject, workspace_id, limit, cursor,
+            )
+        return {"success": True, "data": records, "error": None,
+                "pagination": {"next_cursor": next_cursor}}
+
     @app.get("/v1/workspaces/{workspace_id}/experiments/{experiment_id}")
     def get_experiment(workspace_id: UUID, experiment_id: UUID, request: Request):
         subject = request.state.subject
@@ -222,6 +233,14 @@ def create_app(
         return {"success": True, "data": record, "error": None}
 
     revision_path = "/v1/workspaces/{workspace_id}/experiments/{experiment_id}/revisions"
+
+    @app.get(revision_path)
+    def list_revisions(workspace_id: UUID, experiment_id: UUID, request: Request):
+        with repository_factory() as repository:
+            records = ExperimentService(repository).list_revisions(
+                request.state.subject, workspace_id, experiment_id,
+            )
+        return {"success": True, "data": records, "error": None}
 
     @app.post(revision_path, status_code=201)
     def create_revision(workspace_id: UUID, experiment_id: UUID, body: CreateRevision, request: Request):
