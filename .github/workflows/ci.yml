@@ -14,6 +14,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web:
+    name: Next.js and browser workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: experimentlift_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: experimentlift_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U experimentlift_test -d experimentlift_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql+psycopg://experimentlift_test:disposable_ci_only@127.0.0.1:5432/experimentlift_test
+      EXPERIMENTLIFT_TEST_DATABASE_URL: postgresql+psycopg://experimentlift_test:disposable_ci_only@127.0.0.1:5432/experimentlift_test
+      EXPERIMENTLIFT_API_URL: http://127.0.0.1:8000
+      EXPERIMENTLIFT_APP_ORIGIN: http://127.0.0.1:3000
+      AUTH_SECRET: disposable-ci-session-secret-with-32-bytes-minimum
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install app and web dependencies
+        run: |
+          python -m pip install -e ".[dev]"
+          npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
+      - name: Verify web contracts and build
+        run: |
+          npm run test --prefix web
+          npm run typecheck --prefix web
+          npm run build --prefix web
+      - name: Prepare disposable PostgreSQL
+        run: python -m alembic upgrade head
+      - name: Install browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Verify owner, member, and responsive flows
+        working-directory: web
+        run: npx playwright test
   postgres:
     name: PostgreSQL 16 integration
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:
 
 | Method | Path | Permission | Result |
 | --- | --- | --- | --- |
+| GET | `/v1/workspaces/{workspace_id}/membership` | workspace owner or member | 200 and scoped `{workspace_id, role}` |
 | POST | `/v1/workspaces/{workspace_id}/experiments` | workspace owner | 201 and experiment record |
 | GET | `/v1/workspaces/{workspace_id}/experiments?limit=20&cursor={uuid}` | workspace owner or member | 200 and ordered page with `pagination.next_cursor` |
 | GET | `/v1/workspaces/{workspace_id}/experiments/{experiment_id}` | workspace owner or member | 200 and experiment record |

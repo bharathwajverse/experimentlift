@@ -65,6 +65,20 @@ def _auth(subject):
     return {"Authorization": f"Bearer {subject}"}
 
 
+def test_membership_role_is_scoped_and_requires_authentication():
+    client, repo = _client()
+    path = f"/v1/workspaces/{repo.workspace_id}/membership"
+    assert client.get(path).status_code == 401
+    owner = client.get(path, headers=_auth("owner"))
+    assert owner.status_code == 200
+    assert owner.json()["data"] == {"workspace_id": str(repo.workspace_id), "role": "owner"}
+    member = client.get(path, headers=_auth("member"))
+    assert member.status_code == 200
+    assert member.json()["data"]["role"] == "member"
+    assert client.get(path, headers=_auth("other")).status_code == 404
+    assert client.get(f"/v1/workspaces/{uuid4()}/membership", headers=_auth("owner")).status_code == 404
+
+
 def test_experiment_listing_is_bounded_cursor_paged_and_member_readable():
     client, repo = _client()
     path = f"/v1/workspaces/{repo.workspace_id}/experiments"

@@ -14,3 +14,8 @@ build/
 report.json
 report.md
 .artifact-venv/
+web/node_modules/
+web/.next/
+web/test-results/
+web/playwright-report/
+web/*.tsbuildinfo
