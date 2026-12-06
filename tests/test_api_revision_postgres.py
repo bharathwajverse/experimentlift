@@ -380,6 +380,8 @@ def test_concurrent_conflicting_outcomes_have_one_winner(seeded_database):
 
 
 def test_analysis_run_reconstructs_stored_evidence_and_survives_restart(seeded_database):
+    import hashlib
+    import json
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine, func, select
     from sqlalchemy.orm import Session
@@ -411,6 +413,10 @@ def test_analysis_run_reconstructs_stored_evidence_and_survives_restart(seeded_d
         response = client.post(analyses, headers=_auth("owner"), json={"data_source": "SYNTHETIC"})
         assert response.status_code == 201, response.text
         run = response.json()["data"]
+        canonical = json.dumps(run["result"], sort_keys=True, separators=(",", ":"),
+                               ensure_ascii=True, allow_nan=False)
+        expected_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        assert run["report_hash"] == expected_hash
         assert run["run_number"] == 1 and run["data_source"] == "SYNTHETIC"
         assert run["result"]["configuration_hash"] == created["configuration_hash"]
         assert run["result"]["report_version"] == run["report_version"]
@@ -436,6 +442,7 @@ def test_analysis_run_reconstructs_stored_evidence_and_survives_restart(seeded_d
             assert second.json()["data"]["result"]["data_source"] == "OBSERVED"
         with Session(restarted) as session:
             assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 2
+            assert session.get(AnalysisRun, run["id"]).report_hash == expected_hash
             assert session.scalar(select(func.count()).select_from(AuditEvent).where(
                 AuditEvent.action == "analysis.created")) == 2
     finally:

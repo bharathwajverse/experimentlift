@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from experimentlift.api.app import create_app
 from experimentlift.api.auth import AuthenticationError
 from experimentlift.api.service import AnalysisRunRecord
+from experimentlift.report_digest import report_hash
 
 
 class Verifier:
@@ -33,11 +34,12 @@ class Repository:
             self.workspace_id, self.experiment_id, self.revision_id
         ):
             return None
+        result = {"data_source": data_source, "configuration_hash": "a" * 64}
         record = AnalysisRunRecord(
             id=uuid4(), workspace_id=workspace_id, experiment_id=experiment_id,
             revision_id=revision_id, run_number=len(self.runs) + 1,
             report_version="0.2", data_source=data_source,
-            result={"data_source": data_source, "configuration_hash": "a" * 64},
+            result=result, report_hash=report_hash(result),
             created_at=datetime.now(UTC),
         )
         self.runs[record.id] = record
