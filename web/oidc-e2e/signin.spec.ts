@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
 
 const workspace = "22222222-2222-4222-8222-222222222222";
 
@@ -32,6 +33,33 @@ test("real code and PKCE sign-in opens a workspace without publishing backend to
     const denied = await request.get(`http://127.0.0.1:8000/v1/workspaces/${workspace}/experiments`,
       { headers: { authorization: `Bearer ${token}` } });
     expect(denied.status()).toBe(401);
+  }
+  // Exchange a second disposable code directly to exercise the API audience
+  // boundary with a correctly signed ID token, not just malformed input.
+  const verifier = randomBytes(32).toString("base64url");
+  const authorize = await request.get("https://127.0.0.1:8443/authorize", { params: {
+    client_id: "disposable-ci-client", redirect_uri: "http://127.0.0.1:3000/api/auth/callback/experimentlift",
+    response_type: "code", code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    scope: "openid", state: "api-audience-check",
+  } });
+  const ticket = (await authorize.text()).match(/name="ticket" value="([^"]+)"/)?.[1];
+  expect(ticket).toBeTruthy();
+  const approved = await request.post("https://127.0.0.1:8443/approve", {
+    form: { ticket: ticket! }, maxRedirects: 0,
+  });
+  const code = new URL(approved.headers().location).searchParams.get("code");
+  const exchanged = await request.post("https://127.0.0.1:8443/token", {
+    headers: { authorization: `Basic ${Buffer.from("disposable-ci-client:disposable-ci-only").toString("base64")}` },
+    form: { grant_type: "authorization_code", code: code!, code_verifier: verifier,
+      redirect_uri: "http://127.0.0.1:3000/api/auth/callback/experimentlift" },
+  });
+  expect(exchanged.status()).toBe(200);
+  const { id_token, access_token } = await exchanged.json();
+  for (const [token, expected] of [[id_token, 401], [access_token, 200]] as const) {
+    const result = await request.get(`http://127.0.0.1:8000/v1/workspaces/${workspace}/experiments`,
+      { headers: { authorization: `Bearer ${token}` } });
+    expect(result.status()).toBe(expected);
   }
   await page.goto("/api/auth/signout");
   await page.getByRole("button", { name: /Sign out/ }).click();
