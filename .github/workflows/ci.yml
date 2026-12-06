@@ -76,6 +76,11 @@ jobs:
       - name: Verify owner, member, and responsive flows
         working-directory: web
         run: npx playwright test
+      - name: Prepare disposable HTTPS issuer
+        run: python tests/m4_oidc_fixture.py --prepare
+      - name: Verify authorization-code OIDC exchange and signed API identity
+        working-directory: web
+        run: npx playwright test --config playwright.oidc.config.ts
   postgres:
     name: PostgreSQL 16 integration
     runs-on: ubuntu-latest

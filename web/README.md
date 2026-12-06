@@ -35,3 +35,21 @@ provider or production deployment.
 Use Node 24 and `npm ci --legacy-peer-deps`. Run `npm test`, `npm run
 typecheck`, and `npm run build` in `web/`. Browser tests additionally need a
 disposable PostgreSQL 16 database and the CI environment shown in the workflow.
+
+## Disposable OIDC integration test
+
+`python tests/m4_oidc_fixture.py --prepare` (from the repository root) creates
+a short-lived loopback TLS certificate and RSA signing key under ignored
+`.oidc-runtime/`. Then `npx playwright test --config playwright.oidc.config.ts`
+in `web/` starts the HTTPS issuer, PostgreSQL-backed test API and Next.js app.
+It clicks through Auth.js sign-in and a synthetic issuer consent screen;
+no session cookie is created by the test. The issuer enforces S256 PKCE,
+one-use expiring authorization codes and a fixed callback URI. The API uses
+the production `OidcJwtVerifier`, not the shorthand owner/member verifier.
+
+Only this test configuration trusts the generated CA via `NODE_EXTRA_CA_CERTS`
+and `SSL_CERT_FILE`; Chromium ignores the disposable issuer certificate error.
+Production TLS verification is unchanged. Tests check session JSON privacy,
+HttpOnly cookies, real workspace access, invalid token denial and logout.
+This demonstrates a disposable OIDC exchange, not compatibility with a
+configured external production identity provider.
