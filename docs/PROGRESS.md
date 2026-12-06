@@ -5,8 +5,12 @@
 M4 is in progress (issue #20). Web PR #22 merged at `e169820`; exact-head run
 `47644837962` passed all six jobs, including 25 web unit tests and 12 browser
 tests (owner/member/foreign access and keyboard navigation at three widths).
-Post-merge run `47645074765` passed all six jobs. External OIDC exchange and manual
-visual accessibility review remain unverified.
+Post-merge run `47645074765` passed all six jobs. A local Chrome visual pass
+at 360/768/1280px inspected synthetic workspace, member detail and denied-access
+views: no horizontal overflow, readable wrapping and a visible solid skip-link
+focus outline. This used intercepted synthetic API responses; actual database
+flows are covered separately by CI. External OIDC exchange and a full manual
+assistive-technology audit remain unverified.
 List API PR #21 merged at `408b493` and post-merge run `47615392293`
 passed all five jobs. Independent review fixes
 cover bounded mutation bodies, strong session secrets and reachable paged
