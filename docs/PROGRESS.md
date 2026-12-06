@@ -2,16 +2,16 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS
 
-M4 is in progress (issue #20). List API PR #21 merged at `408b493` and
-post-merge run `47615392293` passed all five jobs. Web PR #22 head `16e716e`
-passed all six jobs in run `47643663750`: 16 web unit tests, TypeScript,
-production build and nine PostgreSQL-backed Playwright tests at three widths,
-including member read-only controls and automated accessibility. Review fixes
+M4 is in progress (issue #20). Web PR #22 merged at `e169820`; exact-head run
+`47644837962` passed all six jobs, including 25 web unit tests and 12 browser
+tests (owner/member/foreign access and keyboard navigation at three widths).
+Post-merge run `47645074765` passed all six jobs. External OIDC exchange and manual
+visual accessibility review remain unverified.
+List API PR #21 merged at `408b493` and post-merge run `47615392293`
+passed all five jobs. Independent review fixes
 cover bounded mutation bodies, strong session secrets and reachable paged
-revision history. Web coverage measurement, final review/manual keyboard
-checks, merge and post-merge CI remain gates. Expanded direct route, session
-privacy, workspace navigation and owner draft/activation tests now give 25
-passing web tests. Full-source coverage is 84.13% statements and 86.03% lines;
+revision history. Direct route, session privacy, workspace navigation and owner
+draft/activation tests give full-source coverage of 84.13% statements and 86.03% lines;
 CI enforces 80% for both. Branch coverage is 71.65% and functions 76.27%,
 reported separately rather than implied to meet 80%.
 Live OIDC sign-in is unverified
