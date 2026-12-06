@@ -37,6 +37,11 @@ jobs:
       EXPERIMENTLIFT_API_URL: http://127.0.0.1:8000
       EXPERIMENTLIFT_APP_ORIGIN: http://127.0.0.1:3000
       AUTH_SECRET: disposable-ci-session-secret-with-32-bytes-minimum
+      # Non-routable fixture settings enable the configured-session home view.
+      # Tests mint an encrypted session; no OIDC exchange or real identity is claimed.
+      EXPERIMENTLIFT_OIDC_ISSUER: https://identity.example.invalid
+      EXPERIMENTLIFT_OIDC_CLIENT_ID: disposable-ci-client
+      EXPERIMENTLIFT_OIDC_CLIENT_SECRET: disposable-ci-only
     steps:
       - name: Check out source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
