@@ -147,6 +147,8 @@ def create_app(
     repository_factory: Callable[[], ContextManager[ExperimentRepository]],
     verifier: TokenVerifier,
     assignment_salt: bytes | None = None,
+    ai_repository_factory: Callable[[], ContextManager] | None = None,
+    ai_provider=None,
 ) -> FastAPI:
     app = FastAPI(title="ExperimentLift API", version="0.1.0")
 
@@ -190,6 +192,16 @@ def create_app(
     @app.exception_handler(AnalysisConflict)
     async def analysis_conflict(_request: Request, _exc: AnalysisConflict):
         return _error(409, "conflict", "Revision cannot be analyzed")
+
+    from experimentlift.ai.service import AiConflict, AiUnavailable
+
+    @app.exception_handler(AiConflict)
+    async def ai_conflict(_request: Request, _exc: AiConflict):
+        return _error(409, "conflict", "AI generation or decision conflicts with existing history")
+
+    @app.exception_handler(AiUnavailable)
+    async def ai_unavailable(_request: Request, _exc: AiUnavailable):
+        return _error(503, "unavailable", "AI generation did not complete; retry the same request")
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_request: Request, _exc: RequestValidationError):
@@ -312,6 +324,11 @@ def create_app(
             )
         return {"success": True, "data": record, "error": None}
 
+    if ai_provider is not None and ai_repository_factory is not None:
+        from experimentlift.ai.service import AiService
+        from experimentlift.api.ai_routes import mount_ai_routes
+
+        mount_ai_routes(app, AiService(repository_factory, ai_repository_factory, ai_provider))
     return app
 
 
@@ -343,4 +360,18 @@ def create_app_from_env() -> FastAPI:
         with Session(engine) as session:
             yield SqlExperimentRepository(session)
 
+    ai_mode = os.environ.get("EXPERIMENTLIFT_AI_PROVIDER", "").strip().lower()
+    if ai_mode not in {"", "demo"}:
+        raise ValueError("EXPERIMENTLIFT_AI_PROVIDER supports only demo")
+    if ai_mode == "demo":
+        from experimentlift.ai.demo import DemoProvider
+        from experimentlift.db.ai_repository import SqlAiRepository
+
+        @contextmanager
+        def ai_repository():
+            with Session(engine) as session:
+                yield SqlAiRepository(session)
+
+        return create_app(repository, verifier, assignment_salt=assignment_salt,
+                          ai_repository_factory=ai_repository, ai_provider=DemoProvider())
     return create_app(repository, verifier, assignment_salt=assignment_salt)

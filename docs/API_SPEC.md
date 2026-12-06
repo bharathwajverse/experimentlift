@@ -106,5 +106,26 @@ migrating and seeding the intended database. The JWKS endpoint
 must be operated or trusted by the deployment owner. Put the API behind a
 gateway with request-size and rate limits until these controls are built in.
 
+## M3 synthetic AI proposals (pending PostgreSQL CI)
+
+Set `EXPERIMENTLIFT_AI_PROVIDER=demo` to enable the deterministic, no-network
+proposal routes. The default leaves them disabled; no paid model adapter is
+configured. Owners may POST
+`/v1/workspaces/{workspace_id}/experiments/{experiment_id}/ai-generations`
+with an `idempotency_key` and a bounded `brief` (`campaign_goal`, `audience`,
+optional `constraints`). Members may GET the list or an individual generation;
+owners may POST `/{generation_id}/decision` with `approved` or `rejected`.
+Every route uses the existing bearer and workspace membership checks.
+
+A proposal contains one to three typed hypotheses and creatives, explicit
+`SYNTHETIC` source, provider/model/prompt/schema versions, input/prompt/output
+SHA-256 hashes, and a `pending_review` status until a human decision is stored.
+Same-key/same-brief replays return the saved proposal; a changed brief or an
+in-flight key returns 409. A failed key can be retried with the same brief;
+an expired pending reservation can be reclaimed after 60 seconds. Provider failure returns 503 without an
+approved proposal. Approval records are append-only. There is no automatic
+creative activation and no AI write to statistical analysis results. A public
+deployment still requires gateway request-size and rate limits.
+
 User provisioning and a frontend HTTP flow remain later work. Public exposure
 requires gateway rate/request-size limits and a reviewed deployment plan.
