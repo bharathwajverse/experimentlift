@@ -1,23 +1,24 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 closeout in progress
+## Current phase: M0 PASS; M1 PASS; M2 PR checks PASS, post-merge pending
 
 M2's authenticated PostgreSQL API is on `main` through PRs #7, #9, #10, #11,
-#12 and #13. It supports workspace-scoped experiment/revision lifecycle,
+#12, #13 and #15. It supports workspace-scoped experiment/revision lifecycle,
 deterministic durable assignment, replay-safe event/exposure ingestion, and
 append-only versioned analyses. PR #13's synthetic two-arm API-to-database
 test completed a measurement window and independently checked the `COMPLETE`,
 `VALID`, inconclusive report against its inputs. Its final PR run
 `47534456801` and post-merge `main` run `47534641941` passed PostgreSQL 16
 and Python 3.11–3.14, all five jobs on each exact commit. The local suite has
-91 passing tests and 26 PostgreSQL-only skips; local PostgreSQL is unavailable.
+93 passing tests and 27 PostgreSQL-only skips; local PostgreSQL is unavailable.
 
 Independent reviews of the M2 slices found and resolved input, replay,
 isolation, clock and startup compatibility defects before merge. The report's
 `SYNTHETIC`/`OBSERVED` source is declared by the caller, not independently
 attested. A public deployment still requires gateway request-size/rate limits;
 no public service or real customer data processing is claimed. M2 closeout
-now checks full-suite coverage and documentation consistency. The detailed
+passed full-suite PostgreSQL 16 coverage at 94.16% (118 tests) on PR #14's
+exact head, CI run `47609448204`. Final merge and post-merge checks remain. The detailed
 evidence is in `VERIFICATION_MATRIX.md`; issue #6 remains open until closeout.
 
 ## Earlier M1 status and historical audit
