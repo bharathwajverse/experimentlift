@@ -40,6 +40,28 @@ def _app(engine):
     return create_app(repository, FakeVerifier(), assignment_salt=b"test-only-secret")
 
 
+def _ai_app(engine, provider=None):
+    from sqlalchemy.orm import Session
+
+    from experimentlift.ai.demo import DemoProvider
+    from experimentlift.api.app import create_app
+    from experimentlift.db.ai_repository import SqlAiRepository
+    from experimentlift.db.experiment_repository import SqlExperimentRepository
+
+    @contextmanager
+    def repository():
+        with Session(engine) as session:
+            yield SqlExperimentRepository(session)
+
+    @contextmanager
+    def ai_repository():
+        with Session(engine) as session:
+            yield SqlAiRepository(session)
+
+    return create_app(repository, FakeVerifier(), ai_repository_factory=ai_repository,
+                      ai_provider=provider or DemoProvider())
+
+
 @pytest.fixture
 def seeded_database():
     from sqlalchemy import create_engine, text
@@ -150,6 +172,170 @@ def test_revision_lifecycle_is_persisted_scoped_and_immutable(seeded_database):
             assert actions == ["revision.created", "revision.activated", "revision.closed"]
     finally:
         restarted.dispose()
+
+
+def test_ai_demo_generation_approval_restart_and_workspace_isolation(seeded_database):
+    import hashlib
+    import json
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine, func, select, update
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.orm import Session
+
+    from experimentlift.db.models import AiDecision, AiGeneration, AnalysisRun, AuditEvent
+
+    url, engine, workspace_id, other_workspace = seeded_database
+    body = {"idempotency_key": "synthetic-ai-1", "brief": {
+        "campaign_goal": "Improve signups", "audience": "Returning visitors",
+        "constraints": ["No discount claims"]}}
+    with TestClient(_ai_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+        path = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/ai-generations"
+        response = client.post(path, headers=_auth("owner"), json=body)
+        assert response.status_code == 200, response.text
+        proposal = response.json()["data"]
+        assert proposal["status"] == "pending_review"
+        assert proposal["source"] == proposal["output"]["source"] == "SYNTHETIC"
+        canonical = json.dumps(proposal["output"], sort_keys=True, separators=(",", ":"),
+                               ensure_ascii=True, allow_nan=False)
+        assert proposal["output_hash"] == hashlib.sha256(canonical.encode()).hexdigest()
+        assert client.post(path, headers=_auth("owner"), json=body).json()["data"] == proposal
+        assert client.post(path, headers=_auth("owner"), json={**body, "brief": {
+            **body["brief"], "campaign_goal": "Different goal"}}).status_code == 409
+        assert client.post(path, headers=_auth("member"), json=body).status_code == 403
+        assert client.get(path.replace(str(workspace_id), str(other_workspace)),
+                          headers=_auth("other")).status_code == 404
+        item = f"{path}/{proposal['id']}"
+        assert client.get(item, headers=_auth("member")).json()["data"] == proposal
+        assert client.post(f"{item}/decision", headers=_auth("member"),
+                           json={"decision": "approved"}).status_code == 403
+        approved = client.post(f"{item}/decision", headers=_auth("owner"),
+                               json={"decision": "approved"})
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["data"]["decision"]["actor"] == "owner"
+        assert client.post(f"{item}/decision", headers=_auth("owner"),
+                           json={"decision": "rejected"}).status_code == 409
+    restarted = create_engine(url)
+    try:
+        with TestClient(_ai_app(restarted)) as client:
+            record = client.get(item, headers=_auth("member"))
+            assert record.status_code == 200
+            assert record.json()["data"]["status"] == "approved"
+            assert len(client.get(path, headers=_auth("member")).json()["data"]) == 1
+        with Session(restarted) as session:
+            assert session.scalar(select(func.count()).select_from(AiGeneration)) == 1
+            assert session.scalar(select(func.count()).select_from(AiDecision)) == 1
+            assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 0
+            assert session.scalar(select(func.count()).select_from(AuditEvent).where(
+                AuditEvent.action == "ai.generated")) == 1
+            assert session.scalar(select(func.count()).select_from(AuditEvent).where(
+                AuditEvent.action == "ai.decision")) == 1
+        with pytest.raises(DBAPIError):
+            with Session(restarted) as session:
+                session.execute(update(AiGeneration).where(AiGeneration.id == UUID(proposal["id"]))
+                                .values(output={"tampered": True}))
+                session.commit()
+    finally:
+        restarted.dispose()
+
+
+def test_ai_demo_concurrent_replay_calls_provider_once_and_failure_is_isolated(seeded_database):
+    import asyncio
+    from threading import Barrier, Lock
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.ai.demo import DemoProvider
+    from experimentlift.db.models import AiGeneration, AiGenerationRequest, AnalysisRun
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_ai_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+    path = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/ai-generations"
+    body = {"idempotency_key": "concurrent-ai", "brief": {
+        "campaign_goal": "Improve signups", "audience": "Returning visitors"}}
+
+    class SlowProvider(DemoProvider):
+        def __init__(self):
+            self.calls, self.lock = 0, Lock()
+
+        async def generate(self, brief):
+            with self.lock:
+                self.calls += 1
+            await asyncio.sleep(.15)
+            return await super().generate(brief)
+
+    provider = SlowProvider()
+    barrier = Barrier(2)
+
+    def create():
+        barrier.wait()
+        with TestClient(_ai_app(engine, provider)) as client:
+            return client.post(path, headers=_auth("owner"), json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(lambda _index: create(), range(2)))
+    assert 200 in statuses and set(statuses).issubset({200, 409})
+    assert provider.calls == 1
+    with TestClient(_ai_app(engine)) as client:
+        assert client.post(path, headers=_auth("owner"), json=body).status_code == 200
+
+    class BadProvider(DemoProvider):
+        async def generate(self, _brief):
+            return {"untrusted": "malformed"}
+
+    with TestClient(_ai_app(engine, BadProvider())) as client:
+        failed = client.post(path, headers=_auth("owner"), json={**body,
+            "idempotency_key": "malformed-ai"})
+        assert failed.status_code == 503
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(AiGeneration)) == 1
+        assert session.scalar(select(func.count()).select_from(AnalysisRun)) == 0
+        assert session.scalar(select(func.count()).select_from(AiGenerationRequest).where(
+            AiGenerationRequest.status == "failed")) == 1
+
+
+def test_ai_stale_reservation_is_reclaimed_without_duplicate_proposals(seeded_database):
+    from datetime import UTC, datetime, timedelta
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from experimentlift.ai.contracts import Brief
+    from experimentlift.db.models import AiGeneration, AiGenerationRequest
+    from experimentlift.report_digest import report_hash
+
+    _url, engine, workspace_id, _other_workspace = seeded_database
+    with TestClient(_ai_app(engine)) as client:
+        experiment_id = _create_experiment(client, workspace_id)
+    path = f"/v1/workspaces/{workspace_id}/experiments/{experiment_id}/ai-generations"
+    request = {"idempotency_key": "expired-request", "brief": {
+        "campaign_goal": "Improve signups", "audience": "Returning visitors"}}
+    brief = Brief.model_validate(request["brief"])
+    old_id = uuid4()
+    with Session(engine) as session:
+        session.add(AiGenerationRequest(id=old_id, workspace_id=workspace_id,
+            experiment_id=experiment_id, idempotency_key=request["idempotency_key"],
+            input_hash=report_hash(brief.model_dump(mode="json")), status="pending",
+            lease_expires_at=datetime.now(UTC) - timedelta(seconds=1)))
+        session.commit()
+    with TestClient(_ai_app(engine)) as client:
+        assert client.post(path, headers=_auth("owner"), json={**request, "brief": {
+            **request["brief"], "campaign_goal": "Different"}}).status_code == 409
+        response = client.post(path, headers=_auth("owner"), json=request)
+        assert response.status_code == 200, response.text
+        proposal_id = UUID(response.json()["data"]["id"])
+        assert client.post(path, headers=_auth("owner"), json=request).json()["data"]["id"] == str(proposal_id)
+    with Session(engine) as session:
+        row = session.scalar(select(AiGenerationRequest).where(
+            AiGenerationRequest.workspace_id == workspace_id,
+            AiGenerationRequest.idempotency_key == request["idempotency_key"]))
+        assert row.id != old_id and row.status == "complete"
+        assert session.get(AiGeneration, proposal_id) is not None
 
 
 def test_concurrent_revision_numbers_and_single_active_revision(seeded_database):

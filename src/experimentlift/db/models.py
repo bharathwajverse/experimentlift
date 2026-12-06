@@ -213,6 +213,79 @@ class AnalysisRun(Base):
     )
 
 
+class AiGenerationRequest(Base):
+    __tablename__ = "ai_generation_requests"
+    id: Mapped[UUID] = uid()
+    workspace_id: Mapped[UUID] = workspace()
+    experiment_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = timestamp()
+    lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(["workspace_id", "experiment_id"],
+                             ["experiments.workspace_id", "experiments.id"], name="fk_ai_request_experiment"),
+        UniqueConstraint("workspace_id", "experiment_id", "id", name="uq_ai_request_scope_id"),
+        UniqueConstraint("workspace_id", "experiment_id", "idempotency_key", name="uq_ai_request_key"),
+        CheckConstraint("length(trim(idempotency_key)) > 0", name="ck_ai_request_key"),
+        CheckConstraint("input_hash ~ '^[0-9a-f]{64}$'", name="ck_ai_request_hash"),
+        CheckConstraint("status IN ('pending', 'complete', 'failed')", name="ck_ai_request_status"),
+    )
+
+
+class AiGeneration(Base):
+    __tablename__ = "ai_generations"
+    id: Mapped[UUID] = uid()
+    workspace_id: Mapped[UUID] = workspace()
+    experiment_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    request_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    brief: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    output: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    prompt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    output_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = timestamp()
+    __table_args__ = (
+        ForeignKeyConstraint(["workspace_id", "experiment_id", "request_id"],
+                             ["ai_generation_requests.workspace_id",
+                              "ai_generation_requests.experiment_id", "ai_generation_requests.id"],
+                             name="fk_ai_generation_request"),
+        UniqueConstraint("request_id", name="uq_ai_generation_request"),
+        UniqueConstraint("workspace_id", "experiment_id", "id", name="uq_ai_generation_scope_id"),
+        CheckConstraint("source IN ('SYNTHETIC', 'MODEL_GENERATED')", name="ck_ai_generation_source"),
+        CheckConstraint("input_hash ~ '^[0-9a-f]{64}$'", name="ck_ai_generation_input_hash"),
+        CheckConstraint("prompt_hash ~ '^[0-9a-f]{64}$'", name="ck_ai_generation_prompt_hash"),
+        CheckConstraint("output_hash ~ '^[0-9a-f]{64}$'", name="ck_ai_generation_output_hash"),
+        Index("ix_ai_generation_experiment_created", "experiment_id", "created_at"),
+    )
+
+
+class AiDecision(Base):
+    __tablename__ = "ai_decisions"
+    id: Mapped[UUID] = uid()
+    workspace_id: Mapped[UUID] = workspace()
+    experiment_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    generation_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    actor_user_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    decided_at: Mapped[datetime] = timestamp()
+    __table_args__ = (
+        ForeignKeyConstraint(["workspace_id", "experiment_id", "generation_id"],
+                             ["ai_generations.workspace_id", "ai_generations.experiment_id",
+                              "ai_generations.id"], name="fk_ai_decision_generation"),
+        ForeignKeyConstraint(["actor_user_id"], ["users.id"], name="fk_ai_decision_actor"),
+        UniqueConstraint("generation_id", name="uq_ai_decision_generation"),
+        CheckConstraint("decision IN ('approved', 'rejected')", name="ck_ai_decision_value"),
+    )
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[UUID] = uid()

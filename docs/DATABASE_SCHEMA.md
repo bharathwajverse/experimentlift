@@ -20,9 +20,14 @@ No assignment salt or participant profile is stored.
 | `events` | Conversion status only (`converted` or `not_converted`); workspace-unique idempotency key, explicit event source, composite FK to assignment |
 | `metrics` | Unique named definition per revision |
 | `analysis_runs` | Unique run number per revision; versioned JSON report, canonical SHA-256 `report_hash`, and required `SYNTHETIC`/`OBSERVED` provenance; append-only trigger |
+| `ai_generation_requests` | Workspace/experiment-scoped unique idempotency key, input hash, pending/complete/failed reservation state and 60-second lease for crash recovery |
+| `ai_generations` | One typed proposal per request, bounded JSON output, provider/model/prompt/schema provenance and input/prompt/output hashes; append-only trigger |
+| `ai_decisions` | One owner decision per proposal, actor user FK, approved/rejected value; append-only trigger |
 | `audit_events` | Experiment-owned history; append-only trigger, no secrets in detail |
 
-`ai_generations` is deferred. Activation requires both arms and allocations
+The three M3 AI tables are introduced by migration `0003_ai_generations` and
+remain pending PostgreSQL 16 CI verification. AI generation and decisions do
+not write to `analysis_runs` or activate creatives. Activation requires both arms and allocations
 totalling one. Database triggers protect active revision, variant and audit
 history in the migration; SQLAlchemy metadata alone does not install triggers.
 Application-level assignment and event helpers use PostgreSQL `ON CONFLICT DO
