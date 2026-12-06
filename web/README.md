@@ -17,6 +17,14 @@ whose issuer, audience, subject and RS256 signature match FastAPI's configured
 in PostgreSQL. No issuer or production user provisioning is configured here,
 so live sign-in remains unverified. Auth.js v5 is pinned to a beta release.
 
+For this pinned beta, set `NEXTAUTH_URL` and `NEXTAUTH_URL_INTERNAL` to the
+same fixed origin as `AUTH_URL` and `EXPERIMENTLIFT_APP_ORIGIN`; the React
+compatibility layer still reads the older names. Next.js 16 normalizes
+loopback IPs in `NextRequest` URLs to `localhost`, so local real sign-in must
+use `http://localhost:3000` consistently, including the registered callback.
+Mixing a browser on `127.0.0.1` with a generated form on `localhost` loses
+the CSRF cookie; CSRF checks must remain enabled.
+
 The OIDC access token is stored only in Auth.js's encrypted HttpOnly session
 cookie. `/api/auth/session` returns name/email only. Server routes check the
 session expiry, enforce same-Origin writes, validate IDs and bounded JSON, then
@@ -35,3 +43,21 @@ provider or production deployment.
 Use Node 24 and `npm ci --legacy-peer-deps`. Run `npm test`, `npm run
 typecheck`, and `npm run build` in `web/`. Browser tests additionally need a
 disposable PostgreSQL 16 database and the CI environment shown in the workflow.
+
+## Disposable OIDC integration test
+
+`python tests/m4_oidc_fixture.py --prepare` (from the repository root) creates
+a short-lived loopback TLS certificate and RSA signing key under ignored
+`.oidc-runtime/`. Then `npx playwright test --config playwright.oidc.config.ts`
+in `web/` starts the HTTPS issuer, PostgreSQL-backed test API and Next.js app.
+It clicks through Auth.js sign-in and a synthetic issuer consent screen;
+no session cookie is created by the test. The issuer enforces S256 PKCE,
+one-use expiring authorization codes and a fixed callback URI. The API uses
+the production `OidcJwtVerifier`, not the shorthand owner/member verifier.
+
+Only this test configuration trusts the generated CA via `NODE_EXTRA_CA_CERTS`
+and `SSL_CERT_FILE`; Chromium ignores the disposable issuer certificate error.
+Production TLS verification is unchanged. Tests check session JSON privacy,
+HttpOnly cookies, real workspace access, invalid token denial and logout.
+This demonstrates a disposable OIDC exchange, not compatibility with a
+configured external production identity provider.

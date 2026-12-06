@@ -2,6 +2,14 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS
 
+The disposable OIDC integration in PR #24 code head `1e5d2f0` passed all six
+jobs in run `47647501817`. It exercises authorization code and S256 PKCE,
+the real Auth.js callbacks and API JWT verifier, signed ID/access token
+audience separation, private session JSON and logout against PostgreSQL.
+Protocol tests cover one-use codes, mismatch/expiry and exact callback rules.
+Merge/post-merge checks and an external production identity provider remain
+separate from this disposable integration evidence.
+
 M4 is in progress (issue #20). Web PR #22 merged at `e169820`; exact-head run
 `47644837962` passed all six jobs, including 25 web unit tests and 12 browser
 tests (owner/member/foreign access and keyboard navigation at three widths).

@@ -38,6 +38,8 @@ jobs:
       EXPERIMENTLIFT_APP_ORIGIN: http://127.0.0.1:3000
       AUTH_SECRET: disposable-ci-session-secret-with-32-bytes-minimum
       AUTH_URL: http://127.0.0.1:3000
+      NEXTAUTH_URL: http://127.0.0.1:3000
+      NEXTAUTH_URL_INTERNAL: http://127.0.0.1:3000
       # Non-routable fixture settings enable the configured-session home view.
       # Tests mint an encrypted session; no OIDC exchange or real identity is claimed.
       EXPERIMENTLIFT_OIDC_ISSUER: https://identity.example.invalid
@@ -76,6 +78,11 @@ jobs:
       - name: Verify owner, member, and responsive flows
         working-directory: web
         run: npx playwright test
+      - name: Prepare disposable HTTPS issuer
+        run: python tests/m4_oidc_fixture.py --prepare
+      - name: Verify authorization-code OIDC exchange and signed API identity
+        working-directory: web
+        run: npx playwright test --config playwright.oidc.config.ts
   postgres:
     name: PostgreSQL 16 integration
     runs-on: ubuntu-latest
