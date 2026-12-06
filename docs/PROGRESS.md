@@ -2,6 +2,13 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS
 
+M4 is in progress (issue #20). Draft PR #21 adds authenticated, workspace-scoped
+experiment and revision list APIs with bounded pagination. Its code head
+`cea63c4` passed five CI jobs in run `47614986756`, including PostgreSQL 16:
+134 tests and 94.03% package coverage. Reviewer-found unbounded revision
+listing was fixed before this run. Merge/post-merge verification, secure
+frontend sessions, accessible UI and end-to-end flows remain M4 gates.
+
 M3 provider-neutral synthetic AI proposals merged in PR #18 at `429a1de`;
 issue #17 is closed. Its exact PR head passed all five jobs in CI run
 `47613718944`, and post-merge `main` run `47613913400` passed all five jobs.
