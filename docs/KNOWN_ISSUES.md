@@ -1,6 +1,6 @@
 # Known issues
 
-Updated: 2026-11-25.
+Updated: 2026-12-05.
 
 | ID | Severity | Reproduction / evidence | Consequence | State |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ Updated: 2026-11-25.
 | KI-007 | Medium | Supply naive timestamps or out-of-window assignment. | Validation was incomplete. | Resolved with model/analysis validators |
 | KI-008 | Medium | Review A/A operating-characteristic output. | Only positive wins and no Monte Carlo interval were reported. | Resolved with decision rate, Wilson intervals and coverage |
 | KI-009 | Process | Inspect local/remote history and compare `main` SHAs. | Initial absence of reviewable history is resolved. | Resolved; bootstrap commit `cba2539656e97e91a725f950ab6c770ea7333685` is present on remote `main` |
-| KI-010 | Blocker for Phase 3 | `docker version` cannot connect to Docker Desktop Linux engine; no `psql`/`pg_ctl`/`initdb`/`postgres` on PATH; `localhost:5432` refuses connections. | Disposable PostgreSQL integration/migration/E2E tests cannot currently run. | Open |
+| KI-010 | Local test limitation | Local Docker/PostgreSQL is unavailable. | Database tests cannot run on this machine; PostgreSQL 16 CI runs the migration, integration and synthetic E2E tests on each PR and `main`. | Open locally; no longer blocks M1/M2 CI verification |
 | KI-011 | Low | Install the built wheel in isolated environments locally and in GitHub Actions. | Packaging/install compatibility is now demonstrated on local Python 3.11 and Linux Python 3.11–3.14. | Resolved; Actions run `44875593856` passed all four artifact-install jobs |
 | KI-012 | High | Supply NaN/infinite or mutate validated allocation. | SRM could fail open and frozen configuration could change. | Resolved with finite validation, immutable serializable allocation and regressions |
 | KI-013 | High | Analyze records created for another experiment revision. | Foreign data could be attributed to the current configuration. | Resolved with required experiment/revision provenance and mismatch rejection |
