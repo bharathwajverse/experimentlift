@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 ISSUER = "https://127.0.0.1:8443"
 CLIENT = "disposable-ci-client"
 CLIENT_SECRET = "disposable-ci-only"
-REDIRECT = "http://127.0.0.1:3000/api/auth/callback/experimentlift"
+REDIRECT = "http://localhost:3000/api/auth/callback/experimentlift"
 RUNTIME = Path(__file__).resolve().parents[1] / ".oidc-runtime"
 
 

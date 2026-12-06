@@ -8,6 +8,8 @@ test("real code and PKCE sign-in opens a workspace without publishing backend to
   expect((await context.cookies()).length).toBe(0);
   await page.goto("/");
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.locator('form[action$="/signin/experimentlift"]'))
+    .toHaveAttribute("action", "http://localhost:3000/api/auth/signin/experimentlift");
   await page.getByRole("button", { name: /Workspace identity/ }).click();
   await expect(page).toHaveURL(/^https:\/\/127\.0\.0\.1:8443\/authorize/);
   const authorization = new URL(page.url());
@@ -38,7 +40,7 @@ test("real code and PKCE sign-in opens a workspace without publishing backend to
   // boundary with a correctly signed ID token, not just malformed input.
   const verifier = randomBytes(32).toString("base64url");
   const authorize = await request.get("https://127.0.0.1:8443/authorize", { params: {
-    client_id: "disposable-ci-client", redirect_uri: "http://127.0.0.1:3000/api/auth/callback/experimentlift",
+    client_id: "disposable-ci-client", redirect_uri: "http://localhost:3000/api/auth/callback/experimentlift",
     response_type: "code", code_challenge_method: "S256",
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     scope: "openid", state: "api-audience-check",
@@ -52,7 +54,7 @@ test("real code and PKCE sign-in opens a workspace without publishing backend to
   const exchanged = await request.post("https://127.0.0.1:8443/token", {
     headers: { authorization: `Basic ${Buffer.from("disposable-ci-client:disposable-ci-only").toString("base64")}` },
     form: { grant_type: "authorization_code", code: code!, code_verifier: verifier,
-      redirect_uri: "http://127.0.0.1:3000/api/auth/callback/experimentlift" },
+      redirect_uri: "http://localhost:3000/api/auth/callback/experimentlift" },
   });
   expect(exchanged.status()).toBe(200);
   const { id_token, access_token } = await exchanged.json();
