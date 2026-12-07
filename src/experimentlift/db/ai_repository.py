@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -104,12 +104,16 @@ class SqlAiRepository:
         return self._record(row)
 
     def _record(self, row: AiGeneration) -> dict:
-        if report_hash(row.output) != row.output_hash or report_hash(row.brief) != row.input_hash:
-            raise RuntimeError("persisted AI proposal hash mismatch")
         decision = self.session.scalar(select(AiDecision).where(
             AiDecision.generation_id == row.id))
         actor = self.session.scalar(select(User.external_subject).where(
             User.id == decision.actor_user_id)) if decision else None
+        return self._render_record(row, decision, actor)
+
+    @staticmethod
+    def _render_record(row: AiGeneration, decision: AiDecision | None, actor: str | None) -> dict:
+        if report_hash(row.output) != row.output_hash or report_hash(row.brief) != row.input_hash:
+            raise RuntimeError("persisted AI proposal hash mismatch")
         return {
             "id": str(row.id), "workspace_id": str(row.workspace_id),
             "experiment_id": str(row.experiment_id), "status": decision.decision if decision else "pending_review",
@@ -131,12 +135,26 @@ class SqlAiRepository:
         ))
         return self._record(row) if row else None
 
-    def list(self, workspace_id: UUID, experiment_id: UUID):
-        rows = self.session.scalars(select(AiGeneration).where(
+    def list(self, workspace_id: UUID, experiment_id: UUID, limit: int, cursor: UUID | None):
+        statement = select(AiGeneration, AiDecision, User.external_subject).outerjoin(
+            AiDecision, AiDecision.generation_id == AiGeneration.id,
+        ).outerjoin(User, User.id == AiDecision.actor_user_id).where(
             AiGeneration.workspace_id == workspace_id,
             AiGeneration.experiment_id == experiment_id,
-        ).order_by(AiGeneration.created_at, AiGeneration.id)).all()
-        return [self._record(row) for row in rows]
+        )
+        if cursor is not None:
+            prior = self.session.execute(select(AiGeneration.created_at, AiGeneration.id).where(
+                AiGeneration.workspace_id == workspace_id,
+                AiGeneration.experiment_id == experiment_id, AiGeneration.id == cursor,
+            )).first()
+            if prior is None:
+                return None
+            statement = statement.where(tuple_(AiGeneration.created_at, AiGeneration.id) > tuple_(prior.created_at, prior.id))
+        rows = self.session.execute(statement.order_by(
+            AiGeneration.created_at, AiGeneration.id).limit(limit + 1)).all()
+        page = rows[:limit]
+        next_cursor = page[-1][0].id if len(rows) > limit else None
+        return [self._render_record(row, decision, actor) for row, decision, actor in page], next_cursor
 
     def decide(self, workspace_id: UUID, experiment_id: UUID,
                generation_id: UUID, subject: str, decision: str):

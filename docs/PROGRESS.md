@@ -25,8 +25,19 @@ refresh and one-second global refresh cooldown. Production factory and actual
 OIDC browser fixture use this transport. Synchronous injected verifiers remain
 compatible through bounded native execution, with the KI-030 lifetime caveat.
 Test-first real HTTPS stall/trickle, cancellation, hostile documents, rotation,
-claim/signature rejection and recovery checks are local evidence; CI and
-post-merge acceptance remain pending. No whole-M6 performance claim is made.
+claim/signature rejection and recovery checks passed PR #31 exact-head CI
+`47799556129` and post-merge `47800865013`, all six jobs each. PostgreSQL ran
+190 tests plus two migration checks with 94.21% package coverage. No whole-M6
+performance claim is made.
+
+The current M6 slice bounds AI proposal history with default 20/maximum 100
+records, scoped UUID keyset cursors and joined decision/actor reads. Six new
+HTTP checks first failed for ignored limits/cursors and unbounded default;
+the updated API suite passes 11 tests locally. A new synthetic PostgreSQL
+1000-generation/500-decision fixture checks all pages, timestamp ties, actors,
+hashes, cursor scope and constant repository SELECT counts, and emits observed
+warm-page p50/p95, original N+1 query cost and EXPLAIN ANALYZE into CI logs.
+Those database measurements remain unexecuted locally; CI acceptance is pending.
 
 M5's planning/history backend slice merged in PR #27 at `b81882f`;
 exact-head CI `47689100327` and post-merge `47689481959` passed all six jobs.

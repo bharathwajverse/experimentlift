@@ -3,7 +3,7 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from experimentlift.ai.contracts import Brief
@@ -39,9 +39,11 @@ def mount_ai_routes(app: FastAPI, service: AiService) -> None:
         return {"success": True, "data": result, "error": None}
 
     @app.get(path)
-    def list_generations(workspace_id: UUID, experiment_id: UUID, request: Request):
-        result = service.list(request.state.subject, workspace_id, experiment_id)
-        return {"success": True, "data": result, "error": None}
+    def list_generations(workspace_id: UUID, experiment_id: UUID, request: Request,
+                         limit: int = Query(default=20, ge=1, le=100), cursor: UUID | None = None):
+        records, next_cursor = service.list(request.state.subject, workspace_id, experiment_id, limit, cursor)
+        return {"success": True, "data": records, "error": None,
+                "pagination": {"next_cursor": next_cursor}}
 
     @app.get(path + "/{generation_id}")
     def get_generation(workspace_id: UUID, experiment_id: UUID,
