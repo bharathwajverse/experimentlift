@@ -95,10 +95,14 @@ class AiService:
             raise ResourceNotFound
         return record
 
-    def list(self, subject: str, workspace_id: UUID, experiment_id: UUID):
+    def list(self, subject: str, workspace_id: UUID, experiment_id: UUID,
+             limit: int, cursor: UUID | None):
         self._scope(subject, workspace_id, experiment_id)
         with self.ai_repository_factory() as repository:
-            return repository.list(workspace_id, experiment_id)
+            page = repository.list(workspace_id, experiment_id, limit, cursor)
+        if page is None:
+            raise ResourceNotFound
+        return page
 
     def decide(self, subject: str, workspace_id: UUID, experiment_id: UUID,
                generation_id: UUID, decision: str):

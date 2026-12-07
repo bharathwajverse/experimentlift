@@ -222,3 +222,19 @@ until this cooldown expires. Lifespan shutdown closes the async client. Legacy
 injected synchronous verifiers still use a bounded executor; their native
 thread lifetime cannot be forcibly terminated (KI-030). These application
 bounds do not replace shared ingress/connection controls or OS process limits.
+
+## Bounded AI proposal history
+
+`GET /v1/workspaces/{workspace_id}/experiments/{experiment_id}/ai-generations`
+accepts `limit` (default 20, range 1–100) and optional UUID `cursor`. The
+existing `data` array remains; `pagination.next_cursor` is the last returned
+generation ID when another page exists, otherwise null. Ordering is ascending
+`(created_at, id)`; the UUID breaks timestamp ties. A cursor must identify a
+generation in the requested workspace and experiment, otherwise the API returns
+404. Invalid page parameters return 422, and normal authentication/membership
+checks still apply.
+
+This is keyset pagination over append-only history, without a snapshot promise
+across requests. Individual proposal reads and human-decision endpoints retain
+their contracts. Page reads join optional decisions and actors in one query
+(two with cursor resolution) and verify every returned brief/output hash.

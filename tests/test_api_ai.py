@@ -75,10 +75,18 @@ class MemoryAiStore:
                      and record["experiment_id"] == str(experiment_id)
                      and record["id"] == str(generation_id)), None)
 
-    def list(self, workspace_id, experiment_id):
-        return [record for record in self.records.values()
+    def list(self, workspace_id, experiment_id, limit, cursor):
+        records = [record for record in self.records.values()
                 if record["workspace_id"] == str(workspace_id)
                 and record["experiment_id"] == str(experiment_id)]
+        start = 0
+        if cursor is not None:
+            ids = [record["id"] for record in records]
+            if str(cursor) not in ids:
+                return None
+            start = ids.index(str(cursor)) + 1
+        page = records[start:start + limit]
+        return page, page[-1]["id"] if len(records) > start + limit else None
 
     def decide(self, workspace_id, experiment_id, generation_id, subject, decision):
         if self.get(workspace_id, experiment_id, generation_id) is None:
@@ -211,3 +219,38 @@ def test_cancelled_generation_releases_its_reservation():
         asyncio.run(service.generate("owner", workspace_id, experiment_id,
                                      "cancelled", Brief(**body()["brief"])))
     assert store.failed
+
+
+@pytest.mark.parametrize("query", ["limit=0", "limit=101", "limit=1.5", "cursor=invalid"])
+def test_ai_history_rejects_invalid_page_parameters(query):
+    client, _store, _provider, path = fixture()
+    assert client.get(f"{path}?{query}", headers=auth("member")).status_code == 422
+
+
+def test_ai_history_paging_preserves_data_array_and_scope():
+    client, _store, _provider, path = fixture()
+    proposals = [client.post(path, headers=auth("owner"), json=body(key=f"history-{i}")).json()["data"]
+                 for i in range(5)]
+    first = client.get(path, params={"limit": 2}, headers=auth("member"))
+    assert first.status_code == 200
+    assert first.json()["data"] == proposals[:2]
+    assert first.json()["pagination"]["next_cursor"] == proposals[1]["id"]
+    second = client.get(path, params={"limit": 2, "cursor": proposals[1]["id"]}, headers=auth("member"))
+    assert second.json()["data"] == proposals[2:4]
+    last = client.get(path, params={"limit": 2, "cursor": proposals[3]["id"]}, headers=auth("member"))
+    assert last.json()["data"] == proposals[4:]
+    assert last.json()["pagination"]["next_cursor"] is None
+    empty = client.get(path, params={"cursor": proposals[4]["id"]}, headers=auth("member"))
+    assert empty.json()["data"] == [] and empty.json()["pagination"]["next_cursor"] is None
+    assert client.get(path, params={"cursor": str(uuid4())}, headers=auth("member")).status_code == 404
+    assert client.get(path, params={"cursor": proposals[0]["id"]}, headers=auth("other")).status_code == 404
+    assert client.get(path).status_code == 401
+
+
+def test_ai_history_default_page_is_bounded():
+    client, _store, _provider, path = fixture()
+    for i in range(21):
+        assert client.post(path, headers=auth("owner"), json=body(key=f"default-{i}")).status_code == 200
+    response = client.get(path, headers=auth("member"))
+    assert len(response.json()["data"]) == 20
+    assert response.json()["pagination"]["next_cursor"] == response.json()["data"][-1]["id"]
