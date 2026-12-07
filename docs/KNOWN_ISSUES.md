@@ -8,18 +8,21 @@ M6 availability findings (2026-12-07):
   unrelated requests during JWKS/network delay. Local concurrent ping probe
   was 332.93 ms with a 300 ms stalled verifier. Dedicated bounded execution,
   explicit network timeout, cancellation-capacity and recovery regressions
-  are implemented locally; CI/review evidence is still pending.
+  passed PR #30 exact-head CI `47756054003` and post-merge `47756571419`.
 - **KI-029 (High before public exposure):** direct API callers bypassed web
   request-body limits and had no authenticated rate bound. The direct API now
   has actual-byte/time body bounds and bounded per-subject rate state in local
-  tests. Multi-process/shared gateway, connection and unauthenticated ingress
+  tests and the same PR #30 CI. Multi-process/shared gateway, connection and unauthenticated ingress
   limits remain required; process-local protection is not distributed control.
 - **KI-030 (Medium, open):** the executor bounds active verification count and
   caller wait, not native worker lifetime. PyJWT's socket timeout is per I/O;
   a trickling issuer or permanently stalled custom verifier can occupy a slot
   indefinitely. Python joins executor threads at process exit despite
-  nonblocking shutdown. Total-deadline async JWKS fetch or a tested supervisor
-  termination bound is a remaining M6 recovery gate, not claimed solved here.
+  nonblocking shutdown. The current slice uses cancellable async HTTPS in the
+  production factory and real OIDC fixture, with total deadlines and real
+  trickle/cancellation/recovery regressions; CI acceptance is pending. Arbitrary
+  injected synchronous verifiers retain this native lifetime limitation. OS DNS
+  resolution/native library termination is not claimed forcibly interruptible.
 
 | ID | Severity | Reproduction / evidence | Consequence | State |
 |---|---|---|---|---|

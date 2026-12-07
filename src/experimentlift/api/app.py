@@ -13,7 +13,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
+from experimentlift.api.auth import AuthenticationError, TokenVerifier
+from experimentlift.api.async_auth import AsyncOidcJwtVerifier
 from experimentlift.api.boundaries import ApiBoundaryMiddleware, ApiLimits
 from experimentlift.api.planning import SampleSizePlan, sample_size_plan
 from experimentlift.api.service import (
@@ -374,7 +375,7 @@ def create_app_from_env() -> FastAPI:
     from experimentlift.db.session import create_database_engine
 
     engine = create_database_engine(os.environ["DATABASE_URL"])
-    verifier = OidcJwtVerifier(
+    verifier = AsyncOidcJwtVerifier(
         os.environ["EXPERIMENTLIFT_OIDC_ISSUER"],
         os.environ["EXPERIMENTLIFT_OIDC_AUDIENCE"],
         os.environ["EXPERIMENTLIFT_OIDC_JWKS_URL"],

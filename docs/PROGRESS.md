@@ -13,7 +13,20 @@ suite: 123 passed, 32 PostgreSQL-only skips before two additional focused edge/l
 blocking verifier measured public-ping elapsed time of 332.93 ms before repair
 and 5.46 ms afterward on local Windows/Python 3.11. This is a reproduction
 probe, not a representative p50/p95 or production capacity claim. Real CI,
-independent review and later M6 measurements remain gates.
+independent review and later M6 measurements remain gates. PR #30 subsequently
+passed exact-head CI `47756054003` and post-merge `47756571419`, all six jobs
+each, including 155 PostgreSQL tests plus two migration checks and 94.14%
+package coverage.
+
+The next M6 slice replaces production PyJWT network retrieval with an async
+HTTPS client: two-second total verification deadline, 64 KiB raw identity
+responses, 32-key/2048–8192-bit RSA bounds, five-minute cache, singleflight
+refresh and one-second global refresh cooldown. Production factory and actual
+OIDC browser fixture use this transport. Synchronous injected verifiers remain
+compatible through bounded native execution, with the KI-030 lifetime caveat.
+Test-first real HTTPS stall/trickle, cancellation, hostile documents, rotation,
+claim/signature rejection and recovery checks are local evidence; CI and
+post-merge acceptance remain pending. No whole-M6 performance claim is made.
 
 M5's planning/history backend slice merged in PR #27 at `b81882f`;
 exact-head CI `47689100327` and post-merge `47689481959` passed all six jobs.

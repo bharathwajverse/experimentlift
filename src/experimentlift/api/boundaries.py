@@ -66,10 +66,16 @@ class AuthExecutor:
     def __init__(self, verifier, limits):
         self.verifier = verifier
         self.limits = limits
-        self.pool = ThreadPoolExecutor(max_workers=limits.auth_workers, thread_name_prefix="oidc")
+        self.async_subject = getattr(verifier, "subject_async", None)
+        self.pool = None if self.async_subject else ThreadPoolExecutor(max_workers=limits.auth_workers, thread_name_prefix="oidc")
         self.slots = BoundedSemaphore(limits.auth_workers)
+        self.closed = False
 
     async def subject(self, token):
+        if self.closed:
+            raise IdentityUnavailable
+        if self.async_subject:
+            return await self._subject_async(token)
         deadline = time.monotonic() + self.limits.auth_queue_timeout
         while not self.slots.acquire(blocking=False):
             if time.monotonic() >= deadline:
@@ -91,7 +97,32 @@ class AuthExecutor:
             raise IdentityUnavailable from exc
 
     def close(self):
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.closed = True
+        if self.pool is not None:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+
+    async def _subject_async(self, token):
+        try:
+            async with asyncio.timeout(self.limits.auth_timeout):
+                deadline = time.monotonic() + self.limits.auth_queue_timeout
+                while not self.slots.acquire(blocking=False):
+                    if time.monotonic() >= deadline or self.closed:
+                        raise IdentityUnavailable
+                    await asyncio.sleep(.005)
+                try:
+                    if self.closed:
+                        raise IdentityUnavailable
+                    return await self.async_subject(token)
+                finally:
+                    self.slots.release()
+        except TimeoutError as exc:
+            raise IdentityUnavailable from exc
+
+    async def aclose(self):
+        self.close()
+        close = getattr(self.verifier, "aclose", None)
+        if close:
+            await close()
 
 
 class SubjectRates:
@@ -136,7 +167,7 @@ class ApiBoundaryMiddleware:
             try:
                 await self.app(scope, receive, send)
             finally:
-                self.auth.close()
+                await self.auth.aclose()
             return
         if scope["type"] != "http" or not scope["path"].startswith("/v1/"):
             await self.app(scope, receive, send)
