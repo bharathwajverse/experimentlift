@@ -39,7 +39,7 @@ verification remains enabled. API tokens stay in encrypted HttpOnly sessions.
 Use Node 24, Linux x86_64/Python 3.12 and Docker for official runtime artifacts. Windows development can omit `--runtime-wheelhouse` to build source/wheel/web only. From a reviewed clean checkout:
 
 ```sh
-python -m pip install --upgrade pip==26.3 setuptools==84.2.1 wheel==0.45.1
+python -m pip install --upgrade pip==26.3 setuptools==84.2.1 wheel==0.48.0
 python -m pip install -e '.[dev]'
 npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
 npm run build --prefix web

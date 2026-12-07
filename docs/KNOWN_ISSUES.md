@@ -2,6 +2,12 @@
 
 Updated: 2026-12-08.
 
+M7 build-tool audit found `wheel==0.45.1` affected by
+[CVE-2026-24049](https://github.com/advisories/GHSA-8rrh-rw8j-w5fx).
+Builder/documentation pins now use audited 0.48.0, and the strict security
+inventory includes that release build tool. The vulnerable unpack CLI was not
+used by the build scripts; the known-high tool dependency was still replaced.
+
 M6 dependency finding: the installed pytest 8.4.2 dev pin matched the moderate
 Unix tmpdir advisory GHSA-6w46-j5rx-g56g. Both pins now use the listed fixed
 9.0.3 release; local dependency consistency and fixed-snapshot audit pass.
