@@ -1,6 +1,12 @@
 # Known issues
 
-Updated: 2026-12-05.
+Updated: 2026-12-07.
+
+M6 dependency finding: the installed pytest 8.4.2 dev pin matched the moderate
+Unix tmpdir advisory GHSA-6w46-j5rx-g56g. Both pins now use the listed fixed
+9.0.3 release; local dependency consistency and fixed-snapshot audit pass.
+The new independent CI security gate remains pending. This tooling fix does
+not establish absence of unknown vulnerabilities or all shared-host tmpdir risk.
 
 M6 availability findings (2026-12-07):
 
@@ -20,7 +26,8 @@ M6 availability findings (2026-12-07):
   indefinitely. Python joins executor threads at process exit despite
   nonblocking shutdown. The current slice uses cancellable async HTTPS in the
   production factory and real OIDC fixture, with total deadlines and real
-  trickle/cancellation/recovery regressions; CI acceptance is pending. Arbitrary
+  trickle/cancellation/recovery regressions; PR #31 exact-head `47799556129` and
+  post-merge `47800865013` passed all six CI jobs. Arbitrary
   injected synchronous verifiers retain this native lifetime limitation. OS DNS
   resolution/native library termination is not claimed forcibly interruptible.
 
