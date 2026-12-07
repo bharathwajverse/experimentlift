@@ -48,6 +48,9 @@ def main():
                          Experiment(id=STUDY, workspace_id=WORKSPACE, experiment_key="seeded-study")])
         session.commit()
 
+    from m5_web_scenarios import seed_m5_scenarios
+    seed_m5_scenarios(engine, WORKSPACE)
+
     @contextmanager
     def repository():
         with Session(engine) as session:

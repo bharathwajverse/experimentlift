@@ -2,11 +2,20 @@
 
 ## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS
 
-M5's first backend slice is in progress for issue #26: a membership-scoped
-sample-size planning endpoint and bounded analysis-history pagination. New HTTP
-tests failed first (missing planner and ignored page limit), then passed after
-implementation. Local full-suite and real PostgreSQL CI evidence are recorded
-with the slice PR; this is not M5 completion. Statistical formulas are unchanged.
+M5's planning/history backend slice merged in PR #27 at `b81882f`;
+exact-head CI `47689100327` and post-merge `47689481959` passed all six jobs.
+PostgreSQL ran 142 tests plus two migration checks, with 94.15% package coverage.
+PR #28 adds reviewed setup, an unsaved planning preview, typed
+immutable report history, full uncertainty and fail-closed EvidenceGuard
+explanations. Code head `e0565af` passed all six CI jobs in run `47752814093`:
+47 web unit tests, 24 PostgreSQL-backed browser tests at three widths and the
+real OIDC test. Web coverage is 87.03% statements and 89.30% lines; branches
+are 77.69%, functions 81.66%. Independent final review found no code blocker.
+Synthetic visual inspection at 360/768/1280px verified the reference metrics,
+full interval, inconclusive label, keyboard table focus and no page overflow.
+That visual pass used intercepted responses; actual API behavior is separately
+verified by CI. Merge and post-merge verification remain delivery gates.
+Statistical formulas remain unchanged.
 
 M4 meets the frontend foundation exit criteria. Independent closeout review
 found no remaining blocker against the roadmap's M4 scope. The disposable OIDC
