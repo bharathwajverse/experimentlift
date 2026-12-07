@@ -107,7 +107,7 @@ def test_timeout_and_cancellation_keep_auth_capacity_until_worker_finishes():
             await recovered()
             started.clear(); release.clear()
             pending = asyncio.create_task(client.post("/v1/probe", headers={"authorization": "Bearer slow"}))
-            await asyncio.to_thread(started.wait, .5)
+            assert await asyncio.to_thread(started.wait, 2)
             pending.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await pending
