@@ -15,6 +15,16 @@ class TokenVerifier(Protocol):
     def subject(self, token: str) -> str: ...
 
 
+def verified_subject(token, key, issuer, audience):
+    """Apply the same fixed algorithm and required claims to both transports."""
+    claims = jwt.decode(token, key, algorithms=["RS256"], issuer=issuer, audience=audience,
+                        options={"require": ["iss", "aud", "sub", "exp"]})
+    subject = claims["sub"]
+    if not isinstance(subject, str) or not 1 <= len(subject) <= 256 or not subject.strip():
+        raise AuthenticationError
+    return subject
+
+
 class OidcJwtVerifier:
     def __init__(self, issuer: str, audience: str, jwks_url: str):
         issuer_url = urlparse(issuer)
@@ -32,14 +42,6 @@ class OidcJwtVerifier:
     def subject(self, token: str) -> str:
         try:
             signing_key = self.keys.get_signing_key_from_jwt(token)
-            claims = jwt.decode(
-                token, signing_key.key, algorithms=["RS256"],
-                issuer=self.issuer, audience=self.audience,
-                options={"require": ["iss", "aud", "sub", "exp"]},
-            )
-            subject = claims["sub"]
-            if not isinstance(subject, str) or not 1 <= len(subject) <= 256 or not subject.strip():
-                raise AuthenticationError
-            return subject
+            return verified_subject(token, signing_key.key, self.issuer, self.audience)
         except (jwt.PyJWTError, jwt.PyJWKClientError, URLError, KeyError, TypeError, ValueError) as exc:
             raise AuthenticationError from exc

@@ -9,7 +9,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from experimentlift.api.app import create_app
-from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier
+from experimentlift.api.auth import AuthenticationError
+from experimentlift.api.async_auth import AsyncOidcJwtVerifier
 from experimentlift.db.experiment_repository import SqlExperimentRepository
 from experimentlift.db.models import Experiment, User, Workspace, WorkspaceMembership
 
@@ -58,7 +59,7 @@ def main():
 
     # This flag exists only in the disposable tests/ fixture, never app code.
     issuer = os.environ.get("M4_TEST_OIDC_ISSUER")
-    verifier = OidcJwtVerifier(issuer, "experimentlift-test-api", f"{issuer}/jwks") if issuer else FixtureVerifier()
+    verifier = AsyncOidcJwtVerifier(issuer, "experimentlift-test-api", f"{issuer}/jwks") if issuer else FixtureVerifier()
     uvicorn.run(create_app(repository, verifier), host="127.0.0.1", port=8000, log_level="warning")
 
 

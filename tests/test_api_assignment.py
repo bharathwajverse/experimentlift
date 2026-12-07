@@ -101,7 +101,7 @@ def test_existing_api_starts_without_assignment_salt(monkeypatch):
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("EXPERIMENTLIFT_ASSIGNMENT_SALT", raising=False)
     monkeypatch.setattr(db_session, "create_database_engine", lambda _url: object())
-    monkeypatch.setattr(api_module, "OidcJwtVerifier", lambda *_args: Verifier())
+    monkeypatch.setattr(api_module, "AsyncOidcJwtVerifier", lambda *_args: Verifier())
     app = api_module.create_app_from_env()
     client = TestClient(app)
     assert client.get("/openapi.json").status_code == 200

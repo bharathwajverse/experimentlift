@@ -4,8 +4,9 @@ M6 first-slice verification targets (written before implementation):
 
 | ID | Behavior | Evidence required | Status |
 |---|---|---|---|
-| M6-AUTH-01 | Network-blocking verification is off the event loop; active worker count and caller wait remain bounded through timeout/cancellation | Stalled verifier/concurrent public route, saturation, cancellation and recovery regressions; explicit JWKS timeout | NOT TESTED |
-| M6-EDGE-01 | Direct API bodies and authenticated request rates are bounded | Missing/misleading length and chunked body tests, per-subject rate/retry and bounded state checks | NOT TESTED |
+| M6-AUTH-01 | Network-blocking verification is off the event loop; active worker count and caller wait remain bounded through timeout/cancellation | PR #30 exact-head CI 47756054003 and post-merge 47756571419: all six jobs green, 155 PostgreSQL tests plus two migration checks, 94.14% coverage. Native-thread lifetime remains KI-030 | PASS |
+| M6-EDGE-01 | Direct API bodies and authenticated request rates are bounded | PR #30 exact-head CI 47756054003 and post-merge 47756571419: all six jobs green; body byte/time, rate state and retry regressions | PASS |
+| M6-JWKS-01 | Production verification uses cancellable asynchronous HTTPS with total deadlines, bounded key documents, singleflight rotation and bounded refresh state | Real HTTPS trickle/stall/oversize/cancellation/recovery tests; production factory and OIDC fixture; isolated wheel and all six CI jobs; native sync fallback limitation remains explicit | NOT TESTED |
 
 M5 backend gates below are verified; the overall M5 closeout merged in PR #28 at 70143f8 with post-merge CI 47753660355 passing all six jobs.
 

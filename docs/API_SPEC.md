@@ -204,3 +204,21 @@ run-number `cursor`. Results remain in `data`, ordered by ascending run number;
 otherwise null. A cursor is scoped to the requested revision; runs with numbers
 greater than the cursor are returned. A number beyond the end returns an empty
 page. Individual immutable run reads and report hash verification are unchanged.
+
+## Production identity retrieval bounds
+
+The environment factory verifies RS256 issuer/audience/subject/expiry using an
+async HTTPS JWKS client and the runtime's trusted CA configuration (including
+`SSL_CERT_FILE`). Redirects and non-identity content encodings are rejected.
+Raw responses are limited to 64 KiB and 32 distinct key IDs; signing RSA keys
+must be public and 2048–8192 bits. A two-second total deadline includes refresh
+lock waiting and network streaming. API admission additionally caps concurrent
+verification at eight with a 50 ms admission wait and three-second caller
+deadline. Expired keys are not used after a failed refresh.
+
+JWKS caching lasts five minutes. A singleflight refresh and global one-second
+cooldown bound random unknown-key traffic; a newly rotated key may be rejected
+until this cooldown expires. Lifespan shutdown closes the async client. Legacy
+injected synchronous verifiers still use a bounded executor; their native
+thread lifetime cannot be forcibly terminated (KI-030). These application
+bounds do not replace shared ingress/connection controls or OS process limits.
