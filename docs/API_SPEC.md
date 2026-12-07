@@ -1,5 +1,40 @@
 # API specification
 
+## Direct API admission boundaries
+
+Every `/v1/` request authenticates before parsing its body. JWT/JWKS verification
+runs in a dedicated pool with at most eight active workers and no queued work
+beyond those slots. Admission waits at most 50 ms; a caller waits at most three
+seconds for verification. JWKS HTTPS requests have an explicit two-second
+socket timeout per network operation, not a total JWKS transfer deadline.
+Saturation/verification timeout returns generic `503` with
+`Retry-After: 1`; invalid identity remains `401`. Client cancellation or timeout
+does not free a slot until its actual worker finishes. Python cannot kill a
+running native thread; shutdown cancels queued work and does not block the
+event loop waiting for active calls. Active executor threads are still joined
+by Python at process exit. A permanently stalled custom verifier or trickling
+JWKS response can exhaust the finite worker **count** indefinitely, while
+public routes remain responsive. A total-deadline async fetch or a tested
+supervisor termination bound remains open before M6 recovery is complete.
+
+Direct request bodies are buffered only up to **8,192 actual bytes** and must
+complete within ten seconds. Missing or misleading `Content-Length` does not
+bypass byte counting. Oversized/malformed length returns `413`; incomplete
+body returns `408`, using the regular error envelope.
+
+Verified subjects have a fixed-window limit of 3,000 requests per 60 seconds,
+shared across their `/v1/` paths. `429` includes integer `Retry-After`. This
+uses verified subject, not forwarded IP or raw bearer token. State is bounded
+at 10,000 active subjects; a new subject at capacity gets `503` until entries
+expire. `ApiLimits` allows positive finite limits to be injected for a
+deployment/test; normal factory defaults apply otherwise.
+
+These limits are **process-local**, multiply across worker processes, and do
+not replace a shared gateway limit, connection/header limits or ingress
+protection against unauthenticated floods. They do not claim distributed rate
+enforcement or public deployment readiness. Non-versioned/public routes are
+not subject to identity, body or per-subject limits.
+
 ## Implemented M2 and M4 API slices
 
 The FastAPI factory in `experimentlift.api.app` exposes these versioned routes:

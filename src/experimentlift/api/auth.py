@@ -27,7 +27,7 @@ class OidcJwtVerifier:
             raise ValueError("OIDC issuer, audience, and HTTPS JWKS URL are required")
         self.issuer = issuer
         self.audience = audience
-        self.keys = jwt.PyJWKClient(jwks_url, cache_jwk_set=True, lifespan=300)
+        self.keys = jwt.PyJWKClient(jwks_url, cache_jwk_set=True, lifespan=300, timeout=2)
 
     def subject(self, token: str) -> str:
         try:

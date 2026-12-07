@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from experimentlift.api.auth import AuthenticationError, OidcJwtVerifier, TokenVerifier
+from experimentlift.api.boundaries import ApiBoundaryMiddleware, ApiLimits
 from experimentlift.api.planning import SampleSizePlan, sample_size_plan
 from experimentlift.api.service import (
     AnalysisConflict, AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
@@ -137,30 +138,17 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     })
 
 
-def _subject(request: Request, verifier: TokenVerifier) -> str:
-    scheme, separator, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not separator or not token or token.strip() != token:
-        raise AuthenticationError
-    return verifier.subject(token)
-
-
 def create_app(
     repository_factory: Callable[[], ContextManager[ExperimentRepository]],
     verifier: TokenVerifier,
     assignment_salt: bytes | None = None,
     ai_repository_factory: Callable[[], ContextManager] | None = None,
     ai_provider=None,
+    api_limits: ApiLimits | None = None,
 ) -> FastAPI:
     app = FastAPI(title="ExperimentLift API", version="0.1.0")
 
-    @app.middleware("http")
-    async def authenticate_api(request: Request, call_next):
-        if request.url.path.startswith("/v1/"):
-            try:
-                request.state.subject = _subject(request, verifier)
-            except AuthenticationError:
-                return _error(401, "unauthorized", "A valid bearer token is required")
-        return await call_next(request)
+    app.add_middleware(ApiBoundaryMiddleware, verifier=verifier, limits=api_limits or ApiLimits())
 
     @app.exception_handler(AuthenticationError)
     async def unauthorized(_request: Request, _exc: AuthenticationError):
