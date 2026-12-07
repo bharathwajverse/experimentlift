@@ -31,7 +31,7 @@ test("owner can create an experiment and activate a draft through real APIs", as
   await page.getByRole("button", { name: "Review settings" }).click();
   await expect(page.getByRole("heading", { name: "Review this revision" })).toBeVisible();
   await page.getByRole("button", { name: "Create draft" }).click();
-  await expect(page.getByRole("heading", { name: "draft" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "draft", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Activate revision/ }).click();
   await expect(page.getByRole("heading", { name: "active" })).toBeVisible();
   await page.reload();

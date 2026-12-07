@@ -5,6 +5,7 @@ import { referenceRun } from "@/lib/report-fixture";
 afterEach(cleanup);
 it("renders independent ITT values and Newcombe uncertainty with correct units", () => {
   render(<EvidenceReport run={referenceRun} />);
+  expect(screen.getByRole("region", { name: "Assigned outcome evidence table" }).tabIndex).toBe(0);
   expect(screen.getByText("+10.00 percentage points")).toBeTruthy();
   expect(screen.getByText("+50.00%")).toBeTruthy();
   expect(screen.getByText("−2.02 to +21.67 percentage points")).toBeTruthy();

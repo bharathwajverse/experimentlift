@@ -92,3 +92,17 @@ it("ignores pagination from an older history snapshot after generating a run", a
   await act(async () => { resolvePage(response(page([]))); await oldPage; });
   expect(screen.getByRole("button", { name: "Load more reports" })).toBeTruthy();
 });
+it("waits for initial history before enabling report generation", async () => {
+  let resolveInitial!: (value: Response) => void;
+  const initial = new Promise<Response>((resolve) => { resolveInitial = resolve; });
+  const fetcher = vi.fn(async () => initial);
+  vi.stubGlobal("fetch", fetcher);
+  render(<ReportHistory {...props} />);
+  const compute = screen.getByRole("button", { name: "Compute new report" }) as HTMLButtonElement;
+  expect(compute.disabled).toBe(true);
+  fireEvent.click(compute);
+  expect(fetcher).toHaveBeenCalledOnce();
+  await act(async () => { resolveInitial(response(page())); await initial; });
+  expect((screen.getByRole("button", { name: "Compute new report" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole("button", { name: "View run 1" })).toBeTruthy();
+});
