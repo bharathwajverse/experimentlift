@@ -2,6 +2,25 @@
 
 Updated: 2026-12-05.
 
+M6 availability findings (2026-12-07):
+
+- **KI-028 (High):** synchronous JWT verification in async middleware blocked
+  unrelated requests during JWKS/network delay. Local concurrent ping probe
+  was 332.93 ms with a 300 ms stalled verifier. Dedicated bounded execution,
+  explicit network timeout, cancellation-capacity and recovery regressions
+  are implemented locally; CI/review evidence is still pending.
+- **KI-029 (High before public exposure):** direct API callers bypassed web
+  request-body limits and had no authenticated rate bound. The direct API now
+  has actual-byte/time body bounds and bounded per-subject rate state in local
+  tests. Multi-process/shared gateway, connection and unauthenticated ingress
+  limits remain required; process-local protection is not distributed control.
+- **KI-030 (Medium, open):** the executor bounds active verification count and
+  caller wait, not native worker lifetime. PyJWT's socket timeout is per I/O;
+  a trickling issuer or permanently stalled custom verifier can occupy a slot
+  indefinitely. Python joins executor threads at process exit despite
+  nonblocking shutdown. Total-deadline async JWKS fetch or a tested supervisor
+  termination bound is a remaining M6 recovery gate, not claimed solved here.
+
 | ID | Severity | Reproduction / evidence | Consequence | State |
 |---|---|---|---|---|
 | KI-001 | High | Reverse allocation mapping order. | Assignment changed for equivalent allocation. | Resolved by canonical arm order; regression test passes |

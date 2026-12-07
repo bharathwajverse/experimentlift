@@ -1,6 +1,19 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS
+## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS
+
+M5's final UI merged in PR #28 at `70143f8`; exact-head run `47753316453`
+and post-merge run `47753660355` passed all six jobs. The earlier code run
+below retains detailed unit/browser/coverage evidence. M6 is now in progress.
+
+The first M6 auth/edge slice has local regressions for a stalled verifier,
+concurrent public route, worker saturation, client timeout/cancellation,
+recovery, actual streamed body limits and per-subject request rates. Local
+suite: 123 passed, 32 PostgreSQL-only skips before two additional focused edge/lifecycle tests; all 13 boundary tests pass. A single diagnostic with a 300 ms
+blocking verifier measured public-ping elapsed time of 332.93 ms before repair
+and 5.46 ms afterward on local Windows/Python 3.11. This is a reproduction
+probe, not a representative p50/p95 or production capacity claim. Real CI,
+independent review and later M6 measurements remain gates.
 
 M5's planning/history backend slice merged in PR #27 at `b81882f`;
 exact-head CI `47689100327` and post-merge `47689481959` passed all six jobs.
@@ -14,7 +27,7 @@ are 77.69%, functions 81.66%. Independent final review found no code blocker.
 Synthetic visual inspection at 360/768/1280px verified the reference metrics,
 full interval, inconclusive label, keyboard table focus and no page overflow.
 That visual pass used intercepted responses; actual API behavior is separately
-verified by CI. Merge and post-merge verification remain delivery gates.
+verified by CI. Merge and post-merge verification passed as recorded above.
 Statistical formulas remain unchanged.
 
 M4 meets the frontend foundation exit criteria. Independent closeout review

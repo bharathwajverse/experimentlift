@@ -1,15 +1,22 @@
 # Verification matrix
 
-M5 implementation starts with the following unverified backend gates.
+M6 first-slice verification targets (written before implementation):
+
+| ID | Behavior | Evidence required | Status |
+|---|---|---|---|
+| M6-AUTH-01 | Network-blocking verification is off the event loop; active worker count and caller wait remain bounded through timeout/cancellation | Stalled verifier/concurrent public route, saturation, cancellation and recovery regressions; explicit JWKS timeout | NOT TESTED |
+| M6-EDGE-01 | Direct API bodies and authenticated request rates are bounded | Missing/misleading length and chunked body tests, per-subject rate/retry and bounded state checks | NOT TESTED |
+
+M5 backend gates below are verified; the overall M5 closeout merged in PR #28 at 70143f8 with post-merge CI 47753660355 passing all six jobs.
 
 | ID | Requested behavior | Implementation | Verification/evidence | Actual result | Status | Limitation |
 |---|---|---|---|---|---|---|
 | M5-PLAN-01 | Scoped bounded sample-size planning using the existing statistical helper | Scoped bounded planning API | PR #27 CI 47689100327 and post-merge 47689481959: six jobs passed; PostgreSQL 142 tests plus two migrations, 94.15% coverage; independent 1774-per-arm reference | Passed | PASS | Equal-allocation normal approximation; planning only |
-| M5-HIST-01 | Bounded immutable analysis history | Run-number keyset pagination | PR #27 CI 47689100327 and post-merge 47689481959: PostgreSQL page boundaries, hash preservation, restart and workspace denial | Passed | PASS | UI reporting is a later M5 slice |
+| M5-HIST-01 | Bounded immutable analysis history | Run-number keyset pagination | PR #27 CI 47689100327 and post-merge 47689481959: PostgreSQL page boundaries, hash preservation, restart and workspace denial | Passed | PASS | UI reporting delivered in PR #28; normal-approximation planning remains separate from evidence |
 
-Updated: 2026-12-06 for M4 closeout after PR #24 post-merge verification. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
+Updated: 2026-12-07 for M5 closeout and M6 auth/edge work. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
 
-Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS.** M4 API slice PR #21 code head `cea63c4` passed all five jobs in run `47614986756`; PostgreSQL 16 ran 134 tests with 94.03% package coverage. M4 web PR #22 and OIDC PR #24 are merged; PR #24 exact-head run `47647775033` and post-merge run `47648109429` each passed all six jobs. Independent review confirmed the roadmap exit criteria, including recorded visual findings. M3 PR #18 exact-head run `47613718944` and post-merge main run `47613913400` each passed all five jobs. Local PostgreSQL remains unavailable; local database skips are supporting evidence only, while real database results come from CI.
+Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 pending.** M4 API slice PR #21 code head `cea63c4` passed all five jobs in run `47614986756`; PostgreSQL 16 ran 134 tests with 94.03% package coverage. M4 web PR #22 and OIDC PR #24 are merged; PR #24 exact-head run `47647775033` and post-merge run `47648109429` each passed all six jobs. Independent review confirmed the roadmap exit criteria, including recorded visual findings. M3 PR #18 exact-head run `47613718944` and post-merge main run `47613913400` each passed all five jobs. Local PostgreSQL remains unavailable; local database skips are supporting evidence only, while real database results come from CI.
 
 | ID | Requested behavior | Implementation | Verification/evidence | Actual result | Status | Limitation |
 |---|---|---|---|---|---|---|
