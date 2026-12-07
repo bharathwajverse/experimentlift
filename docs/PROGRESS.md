@@ -37,7 +37,22 @@ the updated API suite passes 11 tests locally. A new synthetic PostgreSQL
 1000-generation/500-decision fixture checks all pages, timestamp ties, actors,
 hashes, cursor scope and constant repository SELECT counts, and emits observed
 warm-page p50/p95, original N+1 query cost and EXPLAIN ANALYZE into CI logs.
-Those database measurements remain unexecuted locally; CI acceptance is pending.
+PR #32 exact-head `47825858444` and post-merge `47827530276` passed all six jobs:
+198 PostgreSQL tests plus two migrations, 94.30% coverage. Warm 100-row history
+reads measured p50 10.064 ms/p95 14.641 ms; first/cursor pages use one/two
+SELECTs, compared with 1,501 for the original 1,000-row all-history shape.
+These are repository measurements with different returned row counts, not an
+end-to-end equal-work speedup claim.
+
+The remaining M6 slice adds real API/report and production-page measurements,
+four-worker bounded reads, failed-read recovery, dependency/SAST CI and an
+updated threat review. Targets/datasets are defined in [reliability](RELIABILITY.md).
+The initial Python audit's moderate pytest advisory is fixed by synchronizing
+both pins to 9.0.3. Local full suite: 166 passed, 35 PostgreSQL-only skips;
+dependency consistency, fixed-snapshot Python audit, current Bandit, web lockfile
+audit, web typecheck and 47 web unit tests pass. Web coverage remains 87.03%
+statements/89.30% lines. New PG/browser measurements and the seventh CI security
+job are not yet accepted; exact-head and post-merge CI remain gates.
 
 M5's planning/history backend slice merged in PR #27 at `b81882f`;
 exact-head CI `47689100327` and post-merge `47689481959` passed all six jobs.

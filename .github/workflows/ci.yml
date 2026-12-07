@@ -14,6 +14,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security:
+    name: Dependency and source security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - name: Install audited application and developer dependencies
+        run: python -m pip install -e ".[dev]" pip-audit==2.10.1 bandit==1.9.4
+      - name: Verify Python dependency consistency
+        run: python -m pip check
+      - name: Audit installed Python dependencies including developer tools
+        run: python -m pip_audit --local --skip-editable --strict
+      - name: Scan production Python source
+        run: python -m bandit -r src -f json
+      - name: Audit locked web dependencies including developer tools
+        run: npm audit --prefix web --package-lock-only --audit-level=moderate
   web:
     name: Next.js and browser workflows
     runs-on: ubuntu-latest
@@ -170,7 +197,7 @@ jobs:
           --disable-pip-version-check
           dist/experimentlift-*.whl
           hypothesis==6.170.17
-          pytest==8.4.2
+          pytest==9.0.3
           "httpx2>=2.18,<3"
 
       - name: Verify dependency consistency
