@@ -14,6 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-readiness:
+    name: Release readiness
+    uses: ./.github/workflows/release-checks.yml
+
   security:
     name: Dependency and source security
     runs-on: ubuntu-latest

@@ -1,6 +1,18 @@
 # Verification matrix
 
-M6 first-slice verification targets (written before implementation):
+M7 acceptance targets (recorded before implementation; execution pending):
+
+| ID | Behavior | Required evidence | Status |
+|---|---|---|---|
+| M7-ARTIFACT-01 | Consistent v0.2.0/SHA metadata; allowlisted source/wheel/web/runtime-wheelhouse artifacts with checksums | Exact retained Linux/Python3.12 dependency wheels resolved in pinned base, offline image install/version equality, built-artifact installation, deterministic comparison, extracted web startup and release download/checksums | NOT TESTED |
+| M7-CONFIG-01 | Documented fail-closed environment configuration; optional assignment salt preserved | Missing/invalid/secret-redaction regressions and shipped example/schema checks | NOT TESTED |
+| M7-READY-01 | Public liveness distinct from bounded DB/schema readiness, without migrations | Failure/timeout/concurrency/recovery tests and real PostgreSQL missing/stale schema checks | NOT TESTED |
+| M7-DEPLOY-01 | Least-privilege runtime; explicit migration credentials; private synthetic deployment | Docker CI nonroot/read-only runtime, restricted DB role, actual artifact smoke and failure/recovery | NOT TESTED |
+| M7-ROLLBACK-01 | Actual previous accepted M6 artifact restored without DB downgrade | Build retained 61468c5/v0.1.0 artifact; run new then old against same schema; persisted report hash/data unchanged | NOT TESTED |
+| M7-SCAN-01 | Runtime container/dependency scans fail on errors/findings at documented severity | Scan actual built images and dependencies, preserve scanner results and unresolved limitations | NOT TESTED |
+| M7-DEMO-01 | Honest portfolio README and independently rehearsed synthetic demo | Reviewer runs shipped instructions/artifacts; exact release CI green; assets downloaded and verified | NOT TESTED |
+
+M6 accepted evidence:
 
 | ID | Behavior | Evidence required | Status |
 |---|---|---|---|
@@ -8,9 +20,9 @@ M6 first-slice verification targets (written before implementation):
 | M6-EDGE-01 | Direct API bodies and authenticated request rates are bounded | PR #30 exact-head CI 47756054003 and post-merge 47756571419: all six jobs green; body byte/time, rate state and retry regressions | PASS |
 | M6-JWKS-01 | Production verification uses cancellable asynchronous HTTPS with total deadlines, bounded key documents, singleflight rotation and bounded refresh state | PR #31 exact-head CI 47799556129 and post-merge 47800865013: all six jobs green, 190 PostgreSQL tests plus two migration checks, 94.21% coverage; real HTTPS regressions and OIDC browser fixture; native sync fallback limitation remains explicit | PASS |
 | M6-AI-HISTORY-01 | AI history pages are bounded, scoped, stable and preserve provenance and decision actor without per-record queries | PR #32 exact-head 47825858444/post-merge 47827530276: six jobs green, 198 PostgreSQL tests plus two migrations, 94.30% coverage; synthetic 1000-row/500-decision history, one first-page/two cursor SELECTs versus 1501 original queries, warm p50/p95 10.064/14.641 ms | PASS |
-| M6-MEASURE-01 | Representative real API/report latency, query cost, bounded concurrent reads and failure recovery are measured | Synthetic 1000 assignments/events/exposures, independently checked 20%/30% rates; real API p50/p95 and EXPLAIN, four-worker load, failed-read rollback/recovery; environment and review budgets | NOT TESTED |
-| M6-PAGE-01 | Production-build initial page cost is measured with visible app rendering | Real Next.js/PG fixture, desktop navigation samples, browser/runner context, functional assertions and emitted p50/p95/bytes; 5-second review target, no production capacity claim | NOT TESTED |
-| M6-SECURITY-01 | Dependency/SAST checks fail on findings or unavailable audit service; threat boundaries and remaining risks are documented | Python/dev and npm dependency audits, Bandit, fixed vulnerable pytest pin, threat review, exact-head and post-merge CI | NOT TESTED |
+| M6-MEASURE-01 | Representative real API/report latency, query cost, bounded concurrent reads and failure recovery are measured | Synthetic 1000 assignments/events/exposures, independently checked 20%/30% rates; real API p50/p95 and EXPLAIN, four-worker load, failed-read rollback/recovery; environment and review budgets; PR #33 exact-head 47891174790/post-merge 47892337303: all seven jobs green; accepted measurements in RELIABILITY.md | PASS |
+| M6-PAGE-01 | Production-build initial page cost is measured with visible app rendering | Real Next.js/PG fixture, desktop navigation samples, browser/runner context, functional assertions and emitted p50/p95/bytes; 5-second review target, no production capacity claim; PR #33 exact-head 47891174790/post-merge 47892337303: all seven jobs green; accepted measurements in RELIABILITY.md | PASS |
+| M6-SECURITY-01 | Dependency/SAST checks fail on findings or unavailable audit service; threat boundaries and remaining risks are documented | Python/dev and npm dependency audits, Bandit, fixed vulnerable pytest pin, threat review, exact-head and post-merge CI; PR #33 exact-head 47891174790/post-merge 47892337303: all seven jobs green; accepted measurements in RELIABILITY.md | PASS |
 
 M5 backend gates below are verified; the overall M5 closeout merged in PR #28 at 70143f8 with post-merge CI 47753660355 passing all six jobs.
 
@@ -19,9 +31,9 @@ M5 backend gates below are verified; the overall M5 closeout merged in PR #28 at
 | M5-PLAN-01 | Scoped bounded sample-size planning using the existing statistical helper | Scoped bounded planning API | PR #27 CI 47689100327 and post-merge 47689481959: six jobs passed; PostgreSQL 142 tests plus two migrations, 94.15% coverage; independent 1774-per-arm reference | Passed | PASS | Equal-allocation normal approximation; planning only |
 | M5-HIST-01 | Bounded immutable analysis history | Run-number keyset pagination | PR #27 CI 47689100327 and post-merge 47689481959: PostgreSQL page boundaries, hash preservation, restart and workspace denial | Passed | PASS | UI reporting delivered in PR #28; normal-approximation planning remains separate from evidence |
 
-Updated: 2026-12-07 for M5 closeout and M6 auth/edge work. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
+Updated: 2026-12-08 for accepted M6 and M7 implementation targets. M1 evidence remains the PR #3 merge at `c9fd52bb08b949501dd592d81d717691e1963028` and post-merge CI run `45653341203` (5/5 jobs succeeded).
 
-Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 pending.** M4 API slice PR #21 code head `cea63c4` passed all five jobs in run `47614986756`; PostgreSQL 16 ran 134 tests with 94.03% package coverage. M4 web PR #22 and OIDC PR #24 are merged; PR #24 exact-head run `47647775033` and post-merge run `47648109429` each passed all six jobs. Independent review confirmed the roadmap exit criteria, including recorded visual findings. M3 PR #18 exact-head run `47613718944` and post-merge main run `47613913400` each passed all five jobs. Local PostgreSQL remains unavailable; local database skips are supporting evidence only, while real database results come from CI.
+Gate result: **Phase 0–2 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 PASS; M7 NOT TESTED.** M4 API slice PR #21 code head `cea63c4` passed all five jobs in run `47614986756`; PostgreSQL 16 ran 134 tests with 94.03% package coverage. M4 web PR #22 and OIDC PR #24 are merged; PR #24 exact-head run `47647775033` and post-merge run `47648109429` each passed all six jobs. Independent review confirmed the roadmap exit criteria, including recorded visual findings. M3 PR #18 exact-head run `47613718944` and post-merge main run `47613913400` each passed all five jobs. Local PostgreSQL remains unavailable; local database skips are supporting evidence only, while real database results come from CI.
 
 | ID | Requested behavior | Implementation | Verification/evidence | Actual result | Status | Limitation |
 |---|---|---|---|---|---|---|

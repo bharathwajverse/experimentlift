@@ -1,6 +1,34 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS
+## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 PASS; M7 NOT TESTED
+
+M6 PR #33 exact-head `47891174790` and post-merge `47892337303` passed all
+seven jobs on accepted main `61468c56ea8045a54f64afc9c06401c23554ac82`.
+PostgreSQL: 199 tests plus two migration checks, 94.30% package coverage.
+Web: 47 unit tests, 25 browser tests with two explicit viewport skips, plus
+real disposable OIDC. All predefined measurement targets passed; precise
+measurements and limitations are in [reliability](RELIABILITY.md).
+M7 is now being implemented; packaging/deployment/release evidence is pending.
+
+## M7 local candidate evidence (not milestone acceptance)
+
+Before implementation, M7 gates were added to the verification matrix and new
+configuration/readiness tests failed because the deployment module did not exist.
+Version consistency failed on 0.1.0 versus candidate 0.2.0 before metadata updates.
+Final local Windows/Python 3.11 suite: 176 tests passed/38 PostgreSQL-only skips;
+the ten focused deployment/artifact tests pass. All 47 web unit tests, typecheck, production
+standalone build and Bandit source scan pass. Source/wheel/web archives were
+built and verified; the wheel installed in a fresh isolated environment, and
+synthetic CLI rehearsal independently checked labels and 0.0306 effect arithmetic.
+Candidate metadata records a dirty tree based on M6, not a published release.
+
+Linux/Python3.12 retained dependency-wheel closure, offline nonroot images,
+PostgreSQL readiness/migration-lock cases, signed synthetic deployment, genuine
+previous-image rollback, container scans and published asset downloads remain
+NOT TESTED until actual CI/review evidence exists. No local Docker/PG, production
+identity, public service, paid provider or real data is claimed.
+
+## Historical milestone implementation record
 
 M5's final UI merged in PR #28 at `70143f8`; exact-head run `47753316453`
 and post-merge run `47753660355` passed all six jobs. The earlier code run

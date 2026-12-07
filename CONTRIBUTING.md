@@ -1,6 +1,6 @@
 # Contributing to ExperimentLift
 
-ExperimentLift is an early research build. The current deliverable is a synthetic fixed-horizon experiment toolkit and a PostgreSQL persistence foundation. Check the [roadmap](docs/MASTER_ROADMAP.md), [verification matrix](docs/VERIFICATION_MATRIX.md), and [known issues](docs/KNOWN_ISSUES.md) before proposing a change.
+ExperimentLift is an early research build. The accepted M0-M6 deliverable includes synthetic fixed-horizon analysis, authenticated PostgreSQL APIs, review-gated AI demo proposals, a responsive Next.js application and EvidenceGuard reporting. M7 release/deployment acceptance is tracked separately. Check the [roadmap](docs/MASTER_ROADMAP.md), [verification matrix](docs/VERIFICATION_MATRIX.md), and [known issues](docs/KNOWN_ISSUES.md) before proposing a change.
 
 ## Prepare a change
 

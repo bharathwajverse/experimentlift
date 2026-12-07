@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/bharathwajverse/experimentlift/actions/workflows/ci.yml/badge.svg)](https://github.com/bharathwajverse/experimentlift/actions/workflows/ci.yml)
 
-ExperimentLift is an evidence-first toolkit for **fixed-horizon, two-arm marketing experiments**. It provides a reproducible synthetic demo and an authenticated PostgreSQL-backed API for revision lifecycle, assignment, evidence ingestion, and versioned analysis reports. It is an early research build, not a hosted marketing platform.
+ExperimentLift helps teams design fixed-horizon, two-arm marketing experiments and interpret evidence without turning uncertain results into confident claims. It combines a Python statistical core, authenticated PostgreSQL API, accessible Next.js application and review-gated AI proposal workflow.
 
-## Run the synthetic demo
+All demonstrations are **synthetic**. No public deployment, paid AI integration, external production identity provider or real customer-data operation is verified.
 
-Requires Python 3.11 or newer. On Windows PowerShell:
+## Run a synthetic analysis
+
+Python 3.11+:
 
 ```powershell
 python -m venv .venv
@@ -15,23 +17,30 @@ python -m venv .venv
 .\.venv\Scripts\python -m experimentlift.cli run --scenario ab_known_effect --format markdown
 ```
 
-The fixed-seed demo reports `COMPLETE`, `VALID`, and a `win` verdict with a 3.06% absolute conversion difference. **This is synthetic data, not evidence of a real campaign result.** JSON output is available with `--format json`. Read the [statistical design](docs/STATISTICAL_DESIGN.md) before interpreting any result.
+The fixed-seed fixture produces `COMPLETE`, `VALID`, `win` and a 3.06 percentage point absolute conversion difference. This is a synthetic example, not a campaign result. JSON is available with `--format json`. The CLI needs no database, identity provider or API key.
 
-## What exists today
+## What is implemented
 
-| Capability | Current implementation | Evidence |
-| --- | --- | --- |
-| Experiment core | Frozen typed configuration, revision-bound deterministic assignment, event deduplication, fixed-horizon intention-to-treat analysis | [Verification matrix](docs/VERIFICATION_MATRIX.md), [tests](tests) |
-| Validity checks | Sample-ratio mismatch and missing-outcome gates, score or Fisher test, Newcombe confidence interval, seeded simulation checks | [Statistical design](docs/STATISTICAL_DESIGN.md), [test strategy](docs/TEST_STRATEGY.md) |
-| Persistence foundation | PostgreSQL 16 schema, frozen initial migration, assignment and event transaction helpers | [M1 evidence](docs/PROGRESS.md), [database schema](docs/DATABASE_SCHEMA.md) |
-| Experiment API | OIDC bearer verification; workspace-scoped experiment and revision lifecycle; deterministic durable assignment; idempotent event and exposure ingestion; immutable versioned analysis history | [API contract](docs/API_SPEC.md), [M2 evidence](docs/VERIFICATION_MATRIX.md) |
+| Capability | Behavior | Evidence |
+|---|---|---|
+| Statistical core | Frozen revision configuration; deterministic assignment; deduplicated evidence; fixed-horizon intention-to-treat analysis; SRM/missing-outcome gates; score/Fisher tests and Newcombe intervals | [Statistical design](docs/STATISTICAL_DESIGN.md), independent reference tests |
+| Durable API | PostgreSQL 16 migrations; OIDC identity and workspace membership; owner/member controls; revision lifecycle; idempotent assignment/ingestion; immutable report hashes/history | [API contract](docs/API_SPEC.md), [schema](docs/DATABASE_SCHEMA.md) |
+| AI assistance | Provider-neutral bounded brief/hypothesis/creative proposals, durable provenance, explicit human approval/rejection and failure isolation; deterministic demo adapter | [Verification matrix](docs/VERIFICATION_MATRIX.md); no paid provider claimed |
+| Web application | Responsive Next.js workspace views, reviewed draft setup, planning preview, explicit activation/closure, paged report history and accessible uncertainty/validity explanations | [Web setup](web/README.md), PostgreSQL browser/disposable OIDC tests |
+| EvidenceGuard | Provisional, contradictory or invalid evidence cannot become an actionable win; uncertainty, diagnostics, provenance and assigned denominators remain visible | [Test strategy](docs/TEST_STRATEGY.md), M5 evidence |
+| Reliability | Bounded identity/body/rate/history work, cancellation/recovery tests, actual synthetic API/page measurements, dependency/SAST CI | [Measurements](docs/RELIABILITY.md), [security](docs/SECURITY_PRIVACY.md) |
+| Release candidate | v0.2.0 source/wheel/standalone-web packaging, checksums/build metadata, configuration validation, DB/schema readiness, nonroot containers and private deployment/rollback rehearsal | [Deployment runbook](docs/DEPLOYMENT.md); M7 acceptance pending CI/release verification |
 
-The CLI remains a separate local synthetic demo. The API-to-database path has a two-arm completed-window synthetic end-to-end test against disposable PostgreSQL 16 in CI. Local tests without PostgreSQL skip those database cases; the [verification matrix](docs/VERIFICATION_MATRIX.md) records exact CI evidence. Run migration tests only against an explicitly disposable database: `alembic downgrade base` destroys M1 data. API callers must declare whether source data is `SYNTHETIC` or `OBSERVED`; the API does not independently attest that declaration.
+M0-M6 are accepted. M6 PR #33 exact-head CI `47891174790` and post-merge `47892337303` passed all seven jobs: 199 PostgreSQL tests plus two migration checks, 94.30% package coverage, 47 web unit tests, 25 browser passes/two explicit viewport skips and a real disposable OIDC exchange. Measurements describe synthetic fixtures, not production capacity.
 
-## Project status
+## Application and release setup
 
-M0, M1 and [M2](docs/MASTER_ROADMAP.md) are complete. M2's authenticated backend, synthetic end-to-end evidence, report integrity and 94.16% measured coverage passed PostgreSQL 16 CI on the PR and after merge; see the [verification matrix](docs/VERIFICATION_MATRIX.md). There is **no frontend, AI provider, email integration, production deployment, or verified real customer data processing** today. External request-size and rate limits are required before public exposure. See [progress](docs/PROGRESS.md) and [known issues](docs/KNOWN_ISSUES.md) for evidence and open gates.
+The [deployment runbook](docs/DEPLOYMENT.md) documents environment keys, separate migration/runtime privileges, verified artifacts, private startup, readiness and rollback. [Web instructions](web/README.md) cover OIDC callbacks and local checks. Start with the empty-secret [.env.example](.env.example).
 
-To help improve the project, read [Contributing](CONTRIBUTING.md) and propose a focused, tested change.
+Migration tests/rehearsals require disposable PostgreSQL 16. Local PostgreSQL/Docker are unavailable on the development machine; database/container claims require real CI checks. The CLI is separate from the API-to-database workflow. API `SYNTHETIC`/`OBSERVED` labels are caller declarations, not independent attestation. Public ingress, distributed rate limiting, external identity provisioning, backups and operations require separate deployment review.
 
-The repository is public but does not yet declare a software license; see [KI-021](docs/KNOWN_ISSUES.md). Public visibility alone does not grant reuse rights.
+## Project and evidence
+
+Read the [roadmap](docs/MASTER_ROADMAP.md), [verification matrix](docs/VERIFICATION_MATRIX.md), [progress](docs/PROGRESS.md), [known issues](docs/KNOWN_ISSUES.md) and [contributing guide](CONTRIBUTING.md). Transitive Python dependencies are not hash-locked (KI-020). Main requires the seven accepted CI contexts and an up-to-date pull request, including admins; approval count is zero, so independent review is project process rather than an enforced human-approval requirement. New M7 check enforcement awaits successful observation.
+
+The owner has not selected a software license (KI-021). Public visibility and downloadable artifacts do not grant general reuse rights.

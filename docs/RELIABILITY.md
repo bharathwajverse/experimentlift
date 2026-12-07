@@ -40,5 +40,14 @@ reads: p50 10.064 ms/p95 14.641 ms. Different returned row counts mean this is
 not an equal-work end-to-end speedup comparison. The joined-page EXPLAIN is
 in that CI log; no speculative index migration was added.
 
-Report/page/load/recovery and current security-job results remain pending CI.
-Generated tests, local PG skips or printed targets alone do not prove acceptance.
+## Accepted report, page and recovery evidence
+
+PR #33 exact-head `47891174790` and post-merge `47892337303` passed all seven
+jobs (199 PostgreSQL tests plus two migration checks; 94.30% package coverage;
+47 web unit tests, 25 browser passes/two explicit viewport skips, real OIDC).
+Final exact-head report POST p50/p95: 130.106/268.062 ms; GET: 10.898/11.941 ms.
+POST/GET used eight/three SELECTs. Four workers completed 20 reads in 216.663 ms;
+injected failure returned redacted HTTP 500, then unchanged HTTP 200, without
+connection leakage. Visible page readiness p50/p95: 199.5/424.9 ms. All review
+targets were met. Dependency/SAST jobs passed. These measurements establish
+only the synthetic scenarios above, not production capacity or public readiness.

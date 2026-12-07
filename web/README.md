@@ -84,3 +84,10 @@ into disposable PostgreSQL so completed windows need no timestamp mutation.
 Revision lifecycle and report generation still use the actual repository/API;
 browser tests independently check 20/100 versus 30/100 and sparse Fisher values,
 guard states, source labels and persisted reads after page reload.
+
+## Packaged runtime
+
+M7 builds a standalone artifact with `node start-web.mjs` as its validating
+entry point. Use the consolidated [deployment contract](../docs/DEPLOYMENT.md)
+for runtime-only secrets, fixed origins, artifact checksums, nonroot containers
+and rollback. Candidate packaging does not establish a public deployment.

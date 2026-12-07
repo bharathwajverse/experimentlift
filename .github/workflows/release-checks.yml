@@ -1,0 +1,137 @@
+name: Release readiness
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package-deploy:
+    name: Artifact and private deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: experimentlift_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: experimentlift_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U experimentlift_test -d experimentlift_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      EXPERIMENTLIFT_TEST_DATABASE_URL: postgresql+psycopg://experimentlift_test:disposable_ci_only@127.0.0.1:5432/experimentlift_test
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - name: Build standalone web and release assets
+        run: |
+          python -m pip install --upgrade pip==26.3 setuptools==84.2.1 wheel==0.45.1
+          python -m pip install -e ".[dev]"
+          npm ci --prefix web --legacy-peer-deps --no-audit --no-fund
+          npm run build --prefix web
+          python scripts/package_release.py --runtime-wheelhouse
+          python scripts/verify_release.py dist --sha "$GITHUB_SHA" --require-clean
+      - name: Compare repeated source and wheel builds
+        run: |
+          mkdir -p .m7-runtime
+          cp dist/experimentlift-source-*.zip .m7-runtime/first-source.zip
+          cp dist/experimentlift-*.whl .m7-runtime/first-wheel.whl
+          # Reuse and verify the retained closure; do not resolve twice.
+          python scripts/package_release.py --runtime-wheelhouse
+          cmp .m7-runtime/first-source.zip dist/experimentlift-source-*.zip
+          cmp .m7-runtime/first-wheel.whl dist/experimentlift-*.whl
+      - name: Install wheel and rehearse demo away from source imports
+        run: |
+          python -m venv .artifact-venv
+          .artifact-venv/bin/python -m pip install --no-index --find-links dist/runtime-wheelhouse dist/experimentlift-*.whl
+          .artifact-venv/bin/python scripts/rehearse_demo.py
+          .artifact-venv/bin/python -I -c "from experimentlift.deployment import VERSION,build_sha; assert VERSION=='0.2.0'; assert build_sha()=='${GITHUB_SHA}'"
+      - name: Build nonroot runtime and migration images from packaged artifacts
+        run: |
+          docker build -f deploy/Dockerfile --target api --build-arg BUILD_SHA="$GITHUB_SHA" -t experimentlift-api:m7 .
+          docker build -f deploy/Dockerfile --target migrate --build-arg BUILD_SHA="$GITHUB_SHA" -t experimentlift-migrate:m7 .
+          docker build -f deploy/Dockerfile --target web --build-arg BUILD_SHA="$GITHUB_SHA" -t experimentlift-web:m7 .
+      - name: Build the genuine accepted M6 rollback wheel
+        run: |
+          mkdir -p "$RUNNER_TEMP/m6-baseline" "$RUNNER_TEMP/m6-artifact/dist"
+          git archive 61468c56ea8045a54f64afc9c06401c23554ac82 | tar -x -C "$RUNNER_TEMP/m6-baseline"
+          python -m pip wheel --no-deps --no-build-isolation --wheel-dir "$RUNNER_TEMP/m6-artifact/dist" "$RUNNER_TEMP/m6-baseline"
+          mkdir -p "$RUNNER_TEMP/m6-artifact/dist/runtime-wheelhouse"
+          cp dist/runtime-wheelhouse/*.whl "$RUNNER_TEMP/m6-artifact/dist/runtime-wheelhouse/"
+          rm "$RUNNER_TEMP/m6-artifact/dist/runtime-wheelhouse/"experimentlift-0.2.0-*.whl
+          cp "$RUNNER_TEMP/m6-artifact/dist/"experimentlift-0.1.0-*.whl "$RUNNER_TEMP/m6-artifact/dist/runtime-wheelhouse/"
+          python scripts/runtime_dependencies.py "$RUNNER_TEMP/m6-artifact/dist/runtime-wheelhouse"
+      - name: Rehearse actual private deployment, schema recovery and retained-image rollback
+        run: python scripts/rehearse_deployment.py --previous-context "$RUNNER_TEMP/m6-artifact" > .m7-runtime/deployment.log
+      - name: Rehearse shipped standalone web under least privilege
+        env:
+          AUTH_SECRET: disposable-ci-secret-with-at-least-32-bytes
+          EXPERIMENTLIFT_OIDC_ISSUER: https://identity.example.invalid
+          EXPERIMENTLIFT_OIDC_CLIENT_ID: synthetic-ci-only
+          EXPERIMENTLIFT_OIDC_CLIENT_SECRET: disposable-ci-only
+          AUTH_URL: http://127.0.0.1:18081
+          NEXTAUTH_URL: http://127.0.0.1:18081
+          NEXTAUTH_URL_INTERNAL: http://127.0.0.1:18081
+          EXPERIMENTLIFT_APP_ORIGIN: http://127.0.0.1:18081
+          EXPERIMENTLIFT_API_URL: http://127.0.0.1:18080
+        run: |
+          docker run -d --name experimentlift-m7-web --network host --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=16m --tmpfs /app/.next/cache:rw,noexec,nosuid,size=16m,uid=10001,gid=10001 -e HOSTNAME=127.0.0.1 -e PORT=18081 -e AUTH_SECRET -e EXPERIMENTLIFT_OIDC_ISSUER -e EXPERIMENTLIFT_OIDC_CLIENT_ID -e EXPERIMENTLIFT_OIDC_CLIENT_SECRET -e AUTH_URL -e NEXTAUTH_URL -e NEXTAUTH_URL_INTERNAL -e EXPERIMENTLIFT_APP_ORIGIN -e EXPERIMENTLIFT_API_URL experimentlift-web:m7
+          python - <<'PY'
+          import time, urllib.request
+          for _ in range(100):
+              try:
+                  response = urllib.request.urlopen('http://127.0.0.1:18081', timeout=2)
+                  assert 'Clearer evidence' in response.read().decode()
+                  break
+              except OSError:
+                  time.sleep(.1)
+          else:
+              raise AssertionError('Packaged web did not start')
+          PY
+          test "$(docker inspect experimentlift-m7-web --format '{{.Config.User}}')" = '10001:10001'
+          docker rm -f experimentlift-m7-web
+      - name: Scan actual API and web runtime images
+        run: |
+          for image in experimentlift-api:m7 experimentlift-web:m7; do
+            label="$(echo "$image" | tr ':/' '--')"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.m7-runtime:/reports" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --scanners vuln --exit-code 0 --format json --output "/reports/$label.json" "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image"
+          done
+      - name: Upload verified release inputs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-inputs-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.whl
+            dist/release-manifest.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve deployment and full-severity scanner evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: m7-evidence-${{ github.sha }}
+          path: |
+            .m7-runtime/deployment.log
+            .m7-runtime/*.json
+            .m7-runtime/previous-image.tar
+          if-no-files-found: warn
+          retention-days: 7
+          include-hidden-files: true

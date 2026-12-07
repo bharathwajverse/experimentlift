@@ -21,3 +21,5 @@ web/playwright-report/
 web/*.tsbuildinfo
 web/coverage/
 .oidc-runtime/
+.m7-runtime/
+.m7-*.log

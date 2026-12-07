@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "experimentlift"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reproducible two-arm marketing experiment analysis."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -38,3 +38,6 @@ addopts = "-ra"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+experimentlift = ["_build.json"]

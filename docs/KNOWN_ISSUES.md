@@ -1,11 +1,11 @@
 # Known issues
 
-Updated: 2026-12-07.
+Updated: 2026-12-08.
 
 M6 dependency finding: the installed pytest 8.4.2 dev pin matched the moderate
 Unix tmpdir advisory GHSA-6w46-j5rx-g56g. Both pins now use the listed fixed
 9.0.3 release; local dependency consistency and fixed-snapshot audit pass.
-The new independent CI security gate remains pending. This tooling fix does
+The independent CI security gate passed PR #33 exact-head 47891174790 and post-merge 47892337303. This tooling fix does
 not establish absence of unknown vulnerabilities or all shared-host tmpdir risk.
 
 M6 availability findings (2026-12-07):
@@ -52,9 +52,9 @@ M6 availability findings (2026-12-07):
 | KI-017 | High | Force the Newcombe interval computation to fail. | The analysis substituted a fabricated `(-1.0, 1.0)` decision interval. | Resolved; raises typed `StatisticUnavailableError` naming Newcombe (`tests/test_analysis.py::test_newcombe_failure_is_not_papered_over_with_fabricated_bounds`) |
 | KI-018 | Medium | Supply exposure records outside the window or for an unassigned participant. | Ignored exposures were counted as ignored outcome events. | Resolved; separate `ignored_exposures` field and distinct `out_of_window_or_unassigned_exposures_ignored` warning |
 | KI-019 | High | Analyze a configuration where one arm has zero assignments. | Report could claim `COMPLETE/VALID` with no estimate from that arm. | Resolved; critical `arm_without_assignments` issue forces `INVALID` |
-| KI-020 | Low | Inspect package resolution inputs. | Direct dependencies are pinned, but transitive dependencies and `setuptools>=68` resolve online without hashes, so installs are compatible and repeatable by direct versions but not bit-for-bit locked. | Open; add reviewed cross-version constraints or lock policy |
+| KI-020 | Low | Inspect package resolution inputs. | Python direct constraints and transitive dependencies, including setuptools build requirements, resolve online without a complete hash lock; installs are not bit-for-bit dependency-locked. | Open; add reviewed cross-version constraints or lock policy |
 | KI-021 | Process | Inspect public repository metadata and root files. | No project license is declared; public visibility does not grant reuse rights. | Open; repository owner must select a license |
-| KI-022 | Process | Query `main` branch protection through the authenticated GitHub API. | Endpoint returns 404, so required checks/reviews are not enforced by repository settings. | Open; configure protection/ruleset when repository plan and token permissions permit |
+| KI-022 | Process | Query `main` branch protection through the authenticated GitHub API. | 2026-12-08 authenticated GET readback confirms seven existing CI contexts pinned to GitHub Actions app 15368, strict up-to-date checks, admin enforcement, required PR, conversation resolution, and force-push/deletion disabled. Approval count is zero; human approval is not enforced. | Resolved for seven accepted contexts; independent review remains project process and new M7 contexts await observation/configuration |
 | KI-023 | Low | Inspect annotations from Actions runs before and after upgrading action runtimes. | `checkout@v4` and `setup-python@v5` targeted deprecated Node.js 20; pinned v5/v6 upgrades removed the warnings. | Resolved; PR run `44876024706` and post-merge run `44876111286` passed all four jobs with zero annotations |
 | KI-024 | High | Initial draft of M1 migration imported mutable application `Base.metadata`. | A later ORM edit could rewrite historical bootstrap DDL; old databases and fresh installations could diverge. | Resolved with explicit frozen DDL; migration test `test_upgrade_downgrade_reupgrade_and_drift` passed against real PostgreSQL 16 in CI run `44909032886` |
 | KI-025 | Medium | Local Docker daemon is unavailable; the configured index has no SQLAlchemy distribution, and direct PyPI resolution cannot find `greenlet` for this environment. | Local PostgreSQL checks cannot run; CI must install dependencies and run against PostgreSQL 16. | Resolved by CI evidence: run `44909032886` `PostgreSQL 16 integration` passed 1 migration + 10 integration + 65 regression tests with no skips. Local service still absent (KI-010) |
