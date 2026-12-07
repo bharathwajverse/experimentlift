@@ -29,6 +29,16 @@ suppressions); current-source scans are CI gates. Web auditing includes develope
 dependencies. The installed-tree npm registry error was recorded as an error;
 `npm audit --prefix web --package-lock-only --audit-level=moderate` succeeded
 locally. CI audits its own resolved environment independently.
+It exports all installed third-party/build/developer versions with `pip list`
+before strict auditing; the local editable project is reviewed as source.
+The first CI run exposed that `--strict --skip-editable` treats the editable
+project as a collection error. That failed gate was corrected rather than
+ignoring collection failures or disabling strict mode.
+The expanded local export also exposed old pip 24.0/setuptools 65.5.0 build
+tools, omitted by the earlier default `pip freeze` snapshot. They were upgraded
+to pip 26.3/setuptools 84.2.1; CI explicitly installs those reviewed versions
+and the build backend requires setuptools >=84.1. Build tools are included in
+the exported audit rather than silently excluded.
 
 Direct dependency license metadata was inspected locally; psycopg declares
 LGPL-3.0-only. Distribution must preserve dependency notices. This is metadata
