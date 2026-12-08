@@ -1,6 +1,43 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS
+## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 PASS; M7 NOT TESTED
+
+M6 PR #33 exact-head `47891174790` and post-merge `47892337303` passed all
+seven jobs on accepted main `61468c56ea8045a54f64afc9c06401c23554ac82`.
+PostgreSQL: 199 tests plus two migration checks, 94.30% package coverage.
+Web: 47 unit tests, 25 browser tests with two explicit viewport skips, plus
+real disposable OIDC. All predefined measurement targets passed; precise
+measurements and limitations are in [reliability](RELIABILITY.md).
+M7 is now being implemented; packaging/deployment/release evidence is pending.
+
+## M7 local candidate evidence (not milestone acceptance)
+
+Before implementation, M7 gates were added to the verification matrix and new
+configuration/readiness tests failed because the deployment module did not exist.
+Version consistency failed on 0.1.0 versus candidate 0.2.0 before metadata updates.
+As of 2026-12-08, Docker Desktop on the Windows 11 development machine runs a
+disposable `postgres:16` container (`experimentlift-m7-localpg`, `127.0.0.1:15432`,
+database/user `experimentlift_test`). Against that real local PostgreSQL 16
+instance on Windows/Python 3.11.9:
+- Focused Windows launcher and PostgreSQL readiness/recovery checks (`tests/test_api_runtime.py`,
+  `tests/test_deployment_postgres.py`): `6 passed`.
+- Full non-migration suite (`--ignore=tests/test_db_migration.py --cov=experimentlift --cov-fail-under=80`):
+  `215 passed` in `104.57s`, `94.13%` package coverage (zero skips; log `.m7-runtime/local-regression.log`).
+- Migration round-trip suite (`tests/test_db_migration.py`): `2 passed` in `9.85s` (log `.m7-runtime/local-migration.log`).
+- Candidate wheel built and installed in an isolated venv: `pip check` clean,
+  `experimentlift-api --help` and `experimentlift --help` exit 0, and MIT
+  license metadata (`LICENSE`, `pyproject.toml`, `docs/GOVERNANCE.md`) synchronized.
+- Source Bandit scan (`bandit -r src -q`) and web TypeScript check (`npm run typecheck --prefix web`) pass.
+  (Local Windows `vitest` failed on Node `v20.20.2` due to `undici` requiring Node 24.)
+
+Linux/Python 3.12 retained dependency-wheel closure, Node 24 web checks, offline
+nonroot images, container PostgreSQL/OIDC deployment, genuine previous-image M6
+rollback (`61468c5`), Trivy container scans, exact-head GitHub Actions CI, and
+published release asset verification remain pending / blocked while outbound host
+network connectivity to GitHub, PyPI, and Docker Hub times out. No production
+identity, public service, paid provider or real data is claimed.
+
+## Historical milestone implementation record
 
 M5's final UI merged in PR #28 at `70143f8`; exact-head run `47753316453`
 and post-merge run `47753660355` passed all six jobs. The earlier code run

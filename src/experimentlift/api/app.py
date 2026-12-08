@@ -17,6 +17,7 @@ from experimentlift.api.auth import AuthenticationError, TokenVerifier
 from experimentlift.api.async_auth import AsyncOidcJwtVerifier
 from experimentlift.api.boundaries import ApiBoundaryMiddleware, ApiLimits
 from experimentlift.api.planning import SampleSizePlan, sample_size_plan
+from experimentlift.deployment import ApiSettings, VERSION, postgres_readiness
 from experimentlift.api.service import (
     AnalysisConflict, AssignmentConflict, DuplicateExperiment, EventDraft, ExperimentRepository,
     ExperimentService, ExposureDraft, IngestionConflict, PermissionDenied,
@@ -146,8 +147,23 @@ def create_app(
     ai_repository_factory: Callable[[], ContextManager] | None = None,
     ai_provider=None,
     api_limits: ApiLimits | None = None,
+    readiness=None,
+    build_sha: str = "unknown",
 ) -> FastAPI:
-    app = FastAPI(title="ExperimentLift API", version="0.1.0")
+    app = FastAPI(title="ExperimentLift API", version=VERSION)
+
+    @app.get("/health/live")
+    async def live():
+        return {"status": "live", "version": VERSION, "build_sha": build_sha}
+
+    @app.get("/health/ready")
+    async def ready():
+        try:
+            available = readiness is not None and await readiness() is True
+        except Exception:
+            available = False
+        return JSONResponse({"status": "ready" if available else "unavailable", "version": VERSION,
+                             "build_sha": build_sha}, status_code=200 if available else 503)
 
     app.add_middleware(ApiBoundaryMiddleware, verifier=verifier, limits=api_limits or ApiLimits())
 
@@ -360,25 +376,17 @@ def create_app(
 
 def create_app_from_env() -> FastAPI:
     """Construct the deployed API; never fall back to unauthenticated mode."""
-    required = ("DATABASE_URL", "EXPERIMENTLIFT_OIDC_ISSUER", "EXPERIMENTLIFT_OIDC_AUDIENCE", "EXPERIMENTLIFT_OIDC_JWKS_URL")
-    missing = [key for key in required if not os.environ.get(key)]
-    if missing:
-        raise ValueError(f"Missing API configuration: {', '.join(missing)}")
-    configured_salt = os.environ.get("EXPERIMENTLIFT_ASSIGNMENT_SALT")
-    assignment_salt = configured_salt.encode("utf-8") if configured_salt else None
-    if assignment_salt is not None and len(assignment_salt) < 32:
-        raise ValueError("EXPERIMENTLIFT_ASSIGNMENT_SALT must be at least 32 bytes")
+    settings = ApiSettings.from_env(os.environ)
+    assignment_salt = settings.assignment_salt
 
     from sqlalchemy.orm import Session
 
     from experimentlift.db.experiment_repository import SqlExperimentRepository
     from experimentlift.db.session import create_database_engine
 
-    engine = create_database_engine(os.environ["DATABASE_URL"])
+    engine = create_database_engine(settings.database_url)
     verifier = AsyncOidcJwtVerifier(
-        os.environ["EXPERIMENTLIFT_OIDC_ISSUER"],
-        os.environ["EXPERIMENTLIFT_OIDC_AUDIENCE"],
-        os.environ["EXPERIMENTLIFT_OIDC_JWKS_URL"],
+        settings.issuer, settings.audience, settings.jwks_url,
     )
 
     @contextmanager
@@ -386,9 +394,8 @@ def create_app_from_env() -> FastAPI:
         with Session(engine) as session:
             yield SqlExperimentRepository(session)
 
-    ai_mode = os.environ.get("EXPERIMENTLIFT_AI_PROVIDER", "").strip().lower()
-    if ai_mode not in {"", "demo"}:
-        raise ValueError("EXPERIMENTLIFT_AI_PROVIDER supports only demo")
+    health = {"readiness": postgres_readiness(settings.database_url), "build_sha": settings.sha}
+    ai_mode = settings.ai_provider
     if ai_mode == "demo":
         from experimentlift.ai.demo import DemoProvider
         from experimentlift.db.ai_repository import SqlAiRepository
@@ -399,5 +406,5 @@ def create_app_from_env() -> FastAPI:
                 yield SqlAiRepository(session)
 
         return create_app(repository, verifier, assignment_salt=assignment_salt,
-                          ai_repository_factory=ai_repository, ai_provider=DemoProvider())
-    return create_app(repository, verifier, assignment_salt=assignment_salt)
+                          ai_repository_factory=ai_repository, ai_provider=DemoProvider(), **health)
+    return create_app(repository, verifier, assignment_salt=assignment_salt, **health)
