@@ -3,7 +3,7 @@
 import email
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import platform
 import sys
 import zipfile
@@ -13,7 +13,12 @@ def manifest(directory: Path):
     records = []
     for path in sorted(directory.glob("*.whl")):
         with zipfile.ZipFile(path) as archive:
-            names = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+            names = [
+                name for name in archive.namelist()
+                if len(PurePosixPath(name).parts) == 2
+                and PurePosixPath(name).parts[0].endswith(".dist-info")
+                and PurePosixPath(name).parts[1] == "METADATA"
+            ]
             if len(names) != 1:
                 raise ValueError("Wheel metadata is ambiguous")
             metadata = email.message_from_bytes(archive.read(names[0]))

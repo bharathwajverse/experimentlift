@@ -71,3 +71,24 @@ def test_verifier_rejects_corrupted_asset(tmp_path):
     asset.write_text('tampered')
     with pytest.raises(ValueError, match='checksum mismatch'):
         verify(tmp_path, 'a' * 40, True)
+
+
+def test_runtime_manifest_ignores_vendored_dist_info_metadata(tmp_path):
+    import pytest
+    from runtime_dependencies import manifest
+
+    wheel = tmp_path / 'setuptools-84.2.1-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as archive:
+        archive.writestr('setuptools-84.2.1.dist-info/METADATA', 'Metadata-Version: 2.1\nName: setuptools\nVersion: 84.2.1\n')
+        archive.writestr('setuptools/_vendor/packaging-26.3.dist-info/METADATA', 'Metadata-Version: 2.1\nName: packaging\nVersion: 26.3\n')
+
+    document = manifest(tmp_path)
+    assert [(item['name'], item['version']) for item in document['wheels']] == [('setuptools', '84.2.1')]
+
+    ambiguous = tmp_path / 'ambiguous-0.1.0-py3-none-any.whl'
+    with zipfile.ZipFile(ambiguous, 'w') as archive:
+        archive.writestr('first-0.1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: first\nVersion: 0.1.0\n')
+        archive.writestr('second-0.1.0.dist-info/METADATA', 'Metadata-Version: 2.1\nName: second\nVersion: 0.1.0\n')
+
+    with pytest.raises(ValueError, match='ambiguous'):
+        manifest(tmp_path)
