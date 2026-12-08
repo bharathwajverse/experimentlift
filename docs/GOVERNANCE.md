@@ -19,12 +19,11 @@ ExperimentLift separates official release runtime reproducibility from cross-pla
 
 ## Branch protection on `main` (KI-022)
 
-Last authenticated GitHub API readback (2026-12-08, prior to local outbound network outage):
+Authenticated GitHub API readback (2026-12-08, updated after M7 PR #35 CI observation):
 
-- **Enforced checks (7 contexts, pinned to GitHub Actions app ID `15368`):** the existing CI jobs from `.github/workflows/ci.yml` (`Dependency and source security`, `Next.js and browser workflows`, `PostgreSQL 16 integration`, and `Python 3.11`–`3.14`).
+- **Enforced checks (8 contexts, pinned to GitHub Actions app ID `15368`):** the existing CI jobs from `.github/workflows/ci.yml` (`Dependency and source security`, `Next.js and browser workflows`, `PostgreSQL 16 integration`, `Python 3.11`–`3.14`) plus `Release readiness / Artifact and private deployment`.
 - **Branch rules:** strict up-to-date branch checks enabled, admin enforcement enabled, required pull request enabled, conversation resolution required, force-pushes and branch deletion disabled.
 - **Human approval count:** `required_approving_review_count` is `0`. Zero enforced GitHub approvals means independent code/QA review is an explicit project workflow requirement rather than an API-enforced merge gate.
-- **Pending M7 check context:** the new `Release readiness` reusable workflow job in `.github/workflows/ci.yml` awaits exact-head CI execution and observation before adding its observed check context to `main` branch protection.
 
 ## Dated GitHub achievement catalog (2026-12-08)
 

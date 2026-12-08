@@ -1,6 +1,6 @@
 # Progress
 
-## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 PASS; M7 NOT TESTED
+## Current phase: M0 PASS; M1 PASS; M2 PASS; M3 PASS; M4 PASS; M5 PASS; M6 PASS; M7 PASS (`v0.2.0`)
 
 M6 PR #33 exact-head `47891174790` and post-merge `47892337303` passed all
 seven jobs on accepted main `61468c56ea8045a54f64afc9c06401c23554ac82`.
@@ -10,32 +10,18 @@ real disposable OIDC. All predefined measurement targets passed; precise
 measurements and limitations are in [reliability](RELIABILITY.md).
 M7 is now being implemented; packaging/deployment/release evidence is pending.
 
-## M7 local candidate evidence (not milestone acceptance)
+## M7 accepted release evidence (`v0.2.0`)
 
-Before implementation, M7 gates were added to the verification matrix and new
-configuration/readiness tests failed because the deployment module did not exist.
-Version consistency failed on 0.1.0 versus candidate 0.2.0 before metadata updates.
-As of 2026-12-08, Docker Desktop on the Windows 11 development machine runs a
-disposable `postgres:16` container (`experimentlift-m7-localpg`, `127.0.0.1:15432`,
-database/user `experimentlift_test`). Against that real local PostgreSQL 16
-instance on Windows/Python 3.11.9:
-- Focused Windows launcher and PostgreSQL readiness/recovery checks (`tests/test_api_runtime.py`,
-  `tests/test_deployment_postgres.py`): `6 passed`.
-- Full non-migration suite (`--ignore=tests/test_db_migration.py --cov=experimentlift --cov-fail-under=80`):
-  `215 passed` in `104.57s`, `94.13%` package coverage (zero skips; log `.m7-runtime/local-regression.log`).
-- Migration round-trip suite (`tests/test_db_migration.py`): `2 passed` in `9.85s` (log `.m7-runtime/local-migration.log`).
-- Candidate wheel built and installed in an isolated venv: `pip check` clean,
-  `experimentlift-api --help` and `experimentlift --help` exit 0, and MIT
-  license metadata (`LICENSE`, `pyproject.toml`, `docs/GOVERNANCE.md`) synchronized.
-- Source Bandit scan (`bandit -r src -q`) and web TypeScript check (`npm run typecheck --prefix web`) pass.
-  (Local Windows `vitest` failed on Node `v20.20.2` due to `undici` requiring Node 24.)
-
-Linux/Python 3.12 retained dependency-wheel closure, Node 24 web checks, offline
-nonroot images, container PostgreSQL/OIDC deployment, genuine previous-image M6
-rollback (`61468c5`), Trivy container scans, exact-head GitHub Actions CI, and
-published release asset verification remain pending / blocked while outbound host
-network connectivity to GitHub, PyPI, and Docker Hub times out. No production
-identity, public service, paid provider or real data is claimed.
+- **PR #35 (`feat/m7-release-readiness`, exact head `fc4369c450e5c81216aed40c0e2364d276cb3768`)**: CI run `48112402039` passed all **8/8** jobs (`Dependency and source security`, `Next.js and browser workflows`, `PostgreSQL 16 integration`, `Python 3.11`–`3.14`, and `Release readiness / Artifact and private deployment`).
+- **Merged `main` (`7b05b3ec34fdc96c8b407cbff9c43262f759c54a`)**: Post-merge CI run `48113680611` passed all **8/8** jobs; `main` branch protection updated and read back with all 8 required checks pinned to GitHub Actions app `15368`.
+- **Published Release (`v0.2.0`)**: Release workflow `48115097992` (`verify-tag`, `artifacts`, `publish`) succeeded and published `https://github.com/bharathwajverse/experimentlift/releases/tag/v0.2.0`. All 6 public assets (`experimentlift-0.2.0-py3-none-any.whl`, `experimentlift-source-v0.2.0.zip`, `experimentlift-web-v0.2.0.zip`, `experimentlift-runtime-linux-py312-v0.2.0.zip`, `release-manifest.json`, `SHA256SUMS`) were downloaded and verified via `scripts/verify_release.py --sha 7b05b3ec34fdc96c8b407cbff9c43262f759c54a --require-clean`. Issue #34 closed.
+- **Local Windows + Docker PG16 / container verification**:
+  - `tests/test_api_runtime.py` + `tests/test_deployment_postgres.py`: `6 passed` against local Docker `postgres:16` (`127.0.0.1:15432`).
+  - Full non-migration suite (`--ignore=tests/test_db_migration.py --cov=experimentlift --cov-fail-under=80`): `215 passed` in `104.57s`, `94.13%` package coverage.
+  - Migration round-trip suite (`tests/test_db_migration.py`): `2 passed` in `9.85s`.
+  - Isolated wheel (`experimentlift-0.2.0-py3-none-any.whl`): `pip check` clean, `experimentlift-api --help` & `experimentlift --help` exit 0, `License-Expression: MIT`, `scripts/rehearse_demo.py` (`0.0306` RD, `SYNTHETIC`).
+  - Distroless `gcr.io/distroless/cc-debian13` (`api`/`migrate`) & `node:24-alpine` (`web`) nonroot `10001:10001` containers built locally, read-only web HTTP 200 verified, and Trivy `0.77.0 --severity HIGH,CRITICAL --exit-code 1` passed (`api`: 0 HIGH/CRITICAL, 30 MEDIUM, 14 LOW; `web`: 0 CVEs); `bandit` 0 issues, `npm audit` 0 vulnerabilities.
+  - No public application deployment, paid AI provider, or real participant data is claimed.
 
 ## Historical milestone implementation record
 
