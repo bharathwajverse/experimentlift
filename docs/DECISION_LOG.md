@@ -2,6 +2,7 @@
 
 | Date | Decision | Rationale |
 |---|---|---|
+| 2026-12-08 | Adopt MIT License (`bharathwajverse`, `LICENSE`) and document Linux-closure vs cross-OS dependency lock policy. | Resolves KI-021 per owner approval while keeping third-party dependency notices intact; formalizes KI-020 policy in `docs/GOVERNANCE.md`. |
 | 2026-11-21 | M1 targets PostgreSQL 16, SQLAlchemy 2.x, Alembic and Psycopg 3; keep UUID row IDs separate from opaque domain keys. | Preserve Phase 2 identity and avoid a breaking statistical-model rewrite. |
 | 2026-11-21 | Assignment uniqueness is experiment-wide; event idempotency is workspace-wide and payload conflicts raise. | First assignment survives revision changes; concurrent retries cannot silently reassign or rewrite conversion. |
 | 2026-11-21 | Pin baseline direct libraries; bound M1 libraries by compatible major/minor and review transitive versions in CI. | KI-020 remains open until hashes or a reviewed cross-Python constraints policy is validated; no package manager added. |

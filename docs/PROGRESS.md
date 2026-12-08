@@ -15,17 +15,26 @@ M7 is now being implemented; packaging/deployment/release evidence is pending.
 Before implementation, M7 gates were added to the verification matrix and new
 configuration/readiness tests failed because the deployment module did not exist.
 Version consistency failed on 0.1.0 versus candidate 0.2.0 before metadata updates.
-Final local Windows/Python 3.11 suite: 176 tests passed/38 PostgreSQL-only skips;
-the ten focused deployment/artifact tests pass. All 47 web unit tests, typecheck, production
-standalone build and Bandit source scan pass. Source/wheel/web archives were
-built and verified; the wheel installed in a fresh isolated environment, and
-synthetic CLI rehearsal independently checked labels and 0.0306 effect arithmetic.
-Candidate metadata records a dirty tree based on M6, not a published release.
+As of 2026-12-08, Docker Desktop on the Windows 11 development machine runs a
+disposable `postgres:16` container (`experimentlift-m7-localpg`, `127.0.0.1:15432`,
+database/user `experimentlift_test`). Against that real local PostgreSQL 16
+instance on Windows/Python 3.11.9:
+- Focused Windows launcher and PostgreSQL readiness/recovery checks (`tests/test_api_runtime.py`,
+  `tests/test_deployment_postgres.py`): `6 passed`.
+- Full non-migration suite (`--ignore=tests/test_db_migration.py --cov=experimentlift --cov-fail-under=80`):
+  `215 passed` in `104.57s`, `94.13%` package coverage (zero skips; log `.m7-runtime/local-regression.log`).
+- Migration round-trip suite (`tests/test_db_migration.py`): `2 passed` in `9.85s` (log `.m7-runtime/local-migration.log`).
+- Candidate wheel built and installed in an isolated venv: `pip check` clean,
+  `experimentlift-api --help` and `experimentlift --help` exit 0, and MIT
+  license metadata (`LICENSE`, `pyproject.toml`, `docs/GOVERNANCE.md`) synchronized.
+- Source Bandit scan (`bandit -r src -q`) and web TypeScript check (`npm run typecheck --prefix web`) pass.
+  (Local Windows `vitest` failed on Node `v20.20.2` due to `undici` requiring Node 24.)
 
-Linux/Python3.12 retained dependency-wheel closure, offline nonroot images,
-PostgreSQL readiness/migration-lock cases, signed synthetic deployment, genuine
-previous-image rollback, container scans and published asset downloads remain
-NOT TESTED until actual CI/review evidence exists. No local Docker/PG, production
+Linux/Python 3.12 retained dependency-wheel closure, Node 24 web checks, offline
+nonroot images, container PostgreSQL/OIDC deployment, genuine previous-image M6
+rollback (`61468c5`), Trivy container scans, exact-head GitHub Actions CI, and
+published release asset verification remain pending / blocked while outbound host
+network connectivity to GitHub, PyPI, and Docker Hub times out. No production
 identity, public service, paid provider or real data is claimed.
 
 ## Historical milestone implementation record

@@ -40,10 +40,11 @@ to pip 26.3/setuptools 84.2.1; CI explicitly installs those reviewed versions
 and the build backend requires setuptools >=84.1. Build tools are included in
 the exported audit rather than silently excluded.
 
-Direct dependency license metadata was inspected locally; psycopg declares
-LGPL-3.0-only. Distribution must preserve dependency notices. This is metadata
-inventory, not a compatibility certification. The owner's project license
-choice remains KI-021.
+Direct dependency license metadata was inspected locally; `psycopg` declares
+`LGPL-3.0-only`. ExperimentLift itself is licensed under the [MIT License](../LICENSE)
+(`Copyright (c) 2026 bharathwajverse`, resolving KI-021), while distribution
+continues to preserve upstream dependency license notices. This is metadata
+inventory, not a legal compatibility certification. See [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Operation and data
 

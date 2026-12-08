@@ -2,8 +2,11 @@
 
 M7 is a release candidate until exact-SHA CI, independent rehearsal and published
 asset verification are recorded in the [verification matrix](VERIFICATION_MATRIX.md).
-No public deployment or real-data use is authorized. Docker and PostgreSQL are
-unavailable locally; Linux/PostgreSQL 16 CI supplies their execution evidence.
+No public deployment or real-data use is authorized. Local Docker Desktop on Windows
+now runs a disposable `postgres:16` instance for native Windows PostgreSQL and
+migration testing (`127.0.0.1:15432`, `experimentlift_test`), while official Linux
+x86_64/Python 3.12 runtime wheelhouse, Node 24 web, nonroot container and Trivy
+image-scan evidence requires a Linux Docker/CI environment with registry access.
 Never use port 8000 on the shared development machine: Browser Assistant owns it.
 Rehearsals use loopback 18080/18081/8443.
 
@@ -37,6 +40,8 @@ verification remains enabled. API tokens stay in encrypted HttpOnly sessions.
 ## Build and verify artifacts
 
 Use Node 24, Linux x86_64/Python 3.12 and Docker for official runtime artifacts. Windows development can omit `--runtime-wheelhouse` to build source/wheel/web only. From a reviewed clean checkout:
+
+For a native Windows API, set the environment variables below, migrate the disposable/development database separately, then run `python -m experimentlift.api.runtime --host 127.0.0.1 --port 8080` (or the installed `experimentlift-api` command). This launcher uses a Windows Selector event loop because Psycopg async does not support the default Proactor loop. It does not replace the global event-loop policy. The Linux container command below is unchanged; a direct default-loop Uvicorn invocation on Windows is unsupported for readiness.
 
 ```sh
 python -m pip install --upgrade pip==26.3 setuptools==84.2.1 wheel==0.48.0
@@ -185,4 +190,5 @@ effect arithmetic without importing statistical helpers. This does not replace
 independent human/agent rehearsal or actual container/DB evidence. Release
 workflow requires a matching tag on main history and successful exact-SHA CI,
 reruns readiness checks, publishes six assets and downloads/verifies them.
-Owner license choice remains KI-021; downloadable artifacts grant no reuse rights.
+ExperimentLift is licensed under the [MIT License](../LICENSE) (`bharathwajverse`),
+with third-party dependencies retaining their own declared licenses.

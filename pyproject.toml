@@ -7,6 +7,8 @@ name = "experimentlift"
 version = "0.2.0"
 description = "Reproducible two-arm marketing experiment analysis."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "numpy==2.4.6",
@@ -31,6 +33,7 @@ dev = [
 
 [project.scripts]
 experimentlift = "experimentlift.cli:main"
+experimentlift-api = "experimentlift.api.runtime:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

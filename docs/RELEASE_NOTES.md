@@ -11,5 +11,7 @@ service, paid AI or real participant-data processing is claimed.
 
 M6 PR #33 exact-head 47891174790/post-merge 47892337303 passed all seven jobs.
 M7 acceptance/published-asset evidence is pending; consult the verification matrix.
-Python transitive hash locking remains KI-020. Owner license choice remains
-KI-021; public availability alone grants no general reuse rights.
+Official Linux/Python 3.12 release artifacts retain a SHA-256-verified binary
+wheelhouse, while cross-OS developer installs remain unhashed (KI-020; see
+[GOVERNANCE.md](GOVERNANCE.md)). ExperimentLift is licensed under the
+[MIT License](../LICENSE) (`Copyright (c) 2026 bharathwajverse`).
