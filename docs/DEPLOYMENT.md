@@ -80,8 +80,12 @@ docker build -f deploy/Dockerfile --target migrate --build-arg BUILD_SHA="$RELEA
 docker build -f deploy/Dockerfile --target web --build-arg BUILD_SHA="$RELEASE_SHA" -t experimentlift-web:0.2.0 .
 ```
 
-Official base manifest digests were resolved on 2026-12-08. API/web use UID/GID
-10001; no runtime image receives migration credentials or migrates on startup.
+Official base manifest digests were resolved on 2026-12-08. API/migrate build and
+verify wheels inside `python:3.12-slim-bookworm`, uninstall `pip`/`setuptools`,
+and copy the verified Python runtime into minimal `gcr.io/distroless/cc-debian13`
+at UID/GID 10001; `web` unpacks into minimal `node:24-alpine` at UID/GID 10001
+with `npm`/`npx`/`corepack` removed. No runtime image receives migration
+credentials or migrates on startup.
 The migrator adds migration files but uses a separate command/database identity.
 Pinned Trivy 0.77.0 scans actual API/web images: all severities are retained;
 HIGH/CRITICAL findings and scanner errors fail, including unfixed findings.
